@@ -144,7 +144,7 @@ const ResponsiveExample = () => {
           <ResponsiveTable
             data={tableData}
             columns={tableColumns}
-            onRowClick={(row) => console.log('Clicked:', row)}
+            onRowClick={(row) => {/* console.log('Clicked:', row) */}}
             emptyMessage="ไม่พบข้อมูล"
           />
         </ResponsiveCard>

@@ -5,7 +5,7 @@ const bcrypt = require('bcrypt');
  * Query Builder สำหรับดึงข้อมูล User พร้อม Stats
  */
 const buildUserStatsQuery = (withUserId = false) => {
-  const whereClause = withUserId ? 'WHERE m.member_id = ?' : '';
+  const whereClause = withUserId ? 'WHERE m.member_id = ?' : 'WHERE m.deleted_at IS NULL';
   
   return `
     SELECT 
@@ -21,6 +21,8 @@ const buildUserStatsQuery = (withUserId = false) => {
       m.profile_image,
       m.created_at,
       m.updated_at,
+      m.deleted_at,
+      m.is_active,
       COALESCE(t.total_transactions, 0) as total_transactions,
       COALESCE(t.total_items, 0) as total_items,
       COALESCE(t.active_transactions, 0) as active_transactions,
@@ -31,7 +33,10 @@ const buildUserStatsQuery = (withUserId = false) => {
       COALESCE(t.overdue_items, 0) as overdue_count,
       COALESCE(rt.on_time_returns, 0) as on_time_return,
       COALESCE(rt.late_returns, 0) as late_return,
-      COALESCE(ct.last_credit_activity, m.updated_at) as last_activity
+      COALESCE(ct.last_credit_activity, m.updated_at) as last_activity,
+      COALESCE(dt.total_disbursements, 0) as total_disbursements,
+      COALESCE(dt.active_disbursements, 0) as active_disbursements,
+      COALESCE(dt.disbursement_items, 0) as disbursement_items
     FROM members m
     LEFT JOIN students s ON m.member_id = s.member_id
     LEFT JOIN (
@@ -74,6 +79,15 @@ const buildUserStatsQuery = (withUserId = false) => {
       FROM credit_transactions
       GROUP BY member_id
     ) ct ON m.member_id = ct.member_id
+    LEFT JOIN (
+      SELECT 
+        member_id,
+        COUNT(*) as total_disbursements,
+        COUNT(CASE WHEN status IN ('Approved', 'Disbursed') THEN 1 END) as active_disbursements,
+        SUM(quantity_requested) as disbursement_items
+      FROM disbursement_transactions
+      GROUP BY member_id
+    ) dt ON m.member_id = dt.member_id
     ${whereClause}
     ORDER BY m.created_at DESC
   `;
@@ -121,6 +135,28 @@ const checkStudentCodeExists = async (studentCode) => {
     [studentCode]
   );
   return existingStudent.length > 0;
+};
+
+/**
+ * สร้าง Admin ใหม่ในระบบ
+ */
+const createNewAdmin = async ({ email, password, first_name, last_name }) => {
+  const hashedPassword = await bcrypt.hash(password, 10);
+
+  const query = `
+    INSERT INTO admins (
+      email, password, first_name, last_name, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, NOW(), NOW())
+  `;
+
+  const [result] = await pool.query(query, [
+    email,
+    hashedPassword,
+    first_name,
+    last_name
+  ]);
+
+  return result.insertId;
 };
 
 /**
@@ -261,6 +297,7 @@ module.exports = {
   getUserByIdData,
   checkEmailExists,
   checkStudentCodeExists,
+  createNewAdmin,
   createNewUser,
   updateUserData,
   changeUserStatus,

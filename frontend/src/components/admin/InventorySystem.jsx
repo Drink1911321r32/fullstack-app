@@ -22,7 +22,7 @@ import {
   FiSave,
   FiTool
 } from 'react-icons/fi';
-import { equipmentAPI, equipmentTypeAPI, equipmentItemAPI } from '../../api/api';
+import { equipmentAPI, equipmentTypeAPI, equipmentItemAPI, unitAPI } from '../../api/api';
 import { downloadInventoryExcel, downloadFile } from '../../api/reportService';
 import Modal from '../common/Modal';
 import EquipmentItemsModal from './EquipmentItemsModal';
@@ -63,6 +63,9 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+  
+  // ใช้ API_URL สำหรับประกอบรูปภาพ
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   // ใช้ statusFilter จาก parent โดยตรง
   const statusFilter = parentStatusFilter || 'all';
@@ -75,8 +78,8 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
   const dataToDisplay = shouldShowItems ? equipmentItems : equipment;
 
   const handleImageClick = (imagePath, equipmentName) => {
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    setPreviewImage({ url: `${API_URL}${imagePath}`, name: equipmentName });
+    // console.log('🖼️ Image clicked:', { imagePath, equipmentName, API_URL: import.meta.env.VITE_API_URL });
+    setPreviewImage({ url: imagePath, name: equipmentName + 'Test' });
     setIsPreviewOpen(true);
   };
 
@@ -85,6 +88,29 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
     if (!item.type_id || !Array.isArray(equipmentTypes)) return false;
     const type = equipmentTypes.find(t => t.type_id === item.type_id);
     return type ? type.usage_type === 'Loan' : false;
+  };
+
+  const getAvailableQuantity = (item) => {
+    const parsedAvailable = Number.parseInt(item.quantity_available, 10);
+    const parsedTotal = Number.parseInt(item.quantity, 10);
+
+    if (isLoanType(item)) {
+      return Number.isNaN(parsedAvailable) ? 0 : parsedAvailable;
+    }
+
+    return Number.isNaN(parsedAvailable)
+      ? (Number.isNaN(parsedTotal) ? 0 : parsedTotal)
+      : parsedAvailable;
+  };
+
+  const getTotalQuantity = (item) => {
+    if (isLoanType(item)) {
+      const parsedActual = Number.parseInt(item.actual_quantity, 10);
+      if (!Number.isNaN(parsedActual)) return parsedActual;
+    }
+
+    const parsedTotal = Number.parseInt(item.quantity, 10);
+    return Number.isNaN(parsedTotal) ? 0 : parsedTotal;
   };
 
   // กรองข้อมูลตามเงื่อนไข
@@ -145,18 +171,18 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <h3 className="text-lg font-medium text-gray-800 flex items-center">
             <FiPackage className="mr-2 text-blue-600" />
             จัดการคลังอุปกรณ์
           </h3>
-          <div className="mt-4 sm:mt-0 flex space-x-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={onRefresh}
               className="inline-flex items-center px-3 py-2 border border-gray-300 rounded-md text-sm bg-white text-gray-700 hover:bg-gray-50"
             >
               <FiRefreshCw className="h-4 w-4 mr-1" />
-              รีเฟรช
+              <span className="hidden sm:inline">รีเฟรช</span>
             </button>
             <button
               onClick={async () => {
@@ -174,7 +200,7 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
               className="inline-flex items-center px-3 py-2 border border-gray-300 rounded-md text-sm bg-white text-gray-700 hover:bg-gray-50"
             >
               <FiDownload className="h-4 w-4 mr-1" />
-              ส่งออก
+              <span className="hidden sm:inline">ส่งออก</span>
             </button>
           </div>
         </div>
@@ -182,7 +208,7 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
 
       {/* Filters */}
       <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">ค้นหา</label>
             <div className="relative">
@@ -243,7 +269,7 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
                   onStatusChange('all');
                 }
               }}
-              className="w-full px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 flex items-center justify-center"
+              className="w-full px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 flex items-center justify-center text-sm"
             >
               <FiFilter className="h-4 w-4 mr-1" />
               ล้างตัวกรอง
@@ -253,7 +279,7 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto mobile-scroll-x">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
@@ -301,23 +327,38 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
             ) : (
               currentItems.map((item) => (
                 <tr key={shouldShowItems ? item.item_id : item.equipment_id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {item.image_path ? (
-                      <img
-                        src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${item.image_path}`}
-                        alt={item.equipment_name}
-                        className="h-12 w-12 rounded-lg object-cover border border-gray-200 cursor-pointer hover:border-indigo-400 transition-all duration-300 hover:scale-110"
-                        onClick={() => handleImageClick(item.image_path, item.equipment_name)}
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = 'https://via.placeholder.com/48?text=No+Image';
-                        }}
-                      />
-                    ) : (
-                      <div className="h-12 w-12 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200">
-                        <FiImage className="h-6 w-6 text-gray-400" />
-                      </div>
-                    )}
+                  <td className="px-6 py-4 whitespace-nowrap relative">
+                    <div className="relative h-12 w-12">
+                      {item.image_path ? (
+                        <>
+                          <img
+                            src={`${API_URL}${item.image_path}`}
+                            alt={item.equipment_name}
+                            className="h-12 w-12 rounded-lg object-cover border border-gray-200 cursor-pointer hover:border-indigo-400 transition-all duration-300 hover:scale-110"
+                            onClick={() => handleImageClick(item.image_path, item.equipment_name)}
+                            onError={(e) => {
+                              console.error('❌ Image load failed:', { 
+                                src: e.target.src, 
+                                equipment: item.equipment_name, 
+                                imagePath: item.image_path, 
+                                API_URL 
+                              });
+                              e.target.style.display = 'none';
+                            }}
+                            onLoad={(e) => {
+                              // Image loaded successfully
+                            }}
+                          />
+                          <div className="hidden" style={{display: 'none'}}>
+                            <FiImage className="h-6 w-6 text-gray-400" />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="h-12 w-12 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200">
+                          <FiImage className="h-6 w-6 text-gray-400" />
+                        </div>
+                      )}
+                    </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
@@ -352,8 +393,20 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
                     <>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-900">
-                          {item.quantity || 1}
+                          {getTotalQuantity(item)} {item.unit || 'ชิ้น'}
                         </div>
+                        <div className="text-xs text-gray-500 mt-1">
+                          คงเหลือ {getAvailableQuantity(item)} {item.unit || 'ชิ้น'}
+                        </div>
+                        {getAvailableQuantity(item) === 0 ? (
+                          <span className="inline-flex items-center mt-2 px-2 py-0.5 rounded-md text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                            ของหมด
+                          </span>
+                        ) : getAvailableQuantity(item) < 5 ? (
+                          <span className="inline-flex items-center mt-2 px-2 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-700 border border-red-200">
+                            ต้องเติมสต็อก
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-900">
@@ -489,7 +542,7 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
       {/* Image Preview Modal */}
       {isPreviewOpen && previewImage && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
           onClick={() => setIsPreviewOpen(false)}
         >
           <div
@@ -510,12 +563,12 @@ const EquipmentTable = ({ equipment, equipmentItems, equipmentTypes, onEdit, onD
             </div>
             <div className="p-6 bg-gray-50">
               <img
-                src={previewImage.url}
+                src={`${API_URL}${previewImage.url}`}
                 alt={previewImage.name}
                 className="max-h-[70vh] mx-auto rounded-lg shadow-lg"
                 onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = 'https://via.placeholder.com/400?text=Image+Not+Found';
+                  console.error('❌ Preview image failed:', previewImage.url);
+                  e.target.style.display = 'none';
                 }}
               />
             </div>
@@ -598,7 +651,7 @@ const ItemsTable = ({ items, equipmentTypes, onRefresh, statusFilter }) => {
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto mobile-scroll-x">
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
@@ -648,6 +701,7 @@ const InventorySystem = () => {
   const [equipment, setEquipment] = useState([]);
   const [equipmentItems, setEquipmentItems] = useState([]);
   const [equipmentTypes, setEquipmentTypes] = useState([]);
+  const [units, setUnits] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -693,8 +747,7 @@ const InventorySystem = () => {
       return;
     }
 
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    const eventSource = new EventSource(`${API_URL}/api/equipment-items/stream?token=${token}`);
+    const eventSource = new EventSource(`/api/equipment-items/stream?token=${token}`);
 
     eventSource.onopen = () => {
     };
@@ -737,7 +790,8 @@ const InventorySystem = () => {
       await Promise.all([
         fetchEquipment(),
         fetchEquipmentTypes(),
-        fetchAllItems()
+        fetchAllItems(),
+        fetchUnits()
       ]);
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -748,9 +802,8 @@ const InventorySystem = () => {
 
   const fetchAllItems = async () => {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
       const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-      const response = await fetch(`${API_URL}/api/equipment-items/all`, {
+      const response = await fetch('/api/equipment-items/all', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await response.json();
@@ -758,7 +811,6 @@ const InventorySystem = () => {
         setEquipmentItems(data.data || []);
       }
     } catch (error) {
-      console.error('❌ Error fetching all items:', error);
       setEquipmentItems([]);
     }
   };
@@ -780,7 +832,6 @@ const InventorySystem = () => {
       setEquipment(equipmentData);
       // ไม่เรียก calculateStats() ที่นี่ เพราะจะใช้ calculateStatsFromItems() แทน
     } catch (error) {
-      console.error('❌ Error fetching equipment:', error);
       toast.error('เกิดข้อผิดพลาดในการดึงข้อมูลอุปกรณ์');
       setEquipment([]);
     }
@@ -801,6 +852,21 @@ const InventorySystem = () => {
       console.error('Error fetching equipment types:', error);
       setEquipmentTypes([]); // ฟอลแบ็คเป็น array ว่าง
       toast.error('เกิดข้อผิดพลาดในการดึงข้อมูลประเภทอุปกรณ์');
+    }
+  };
+
+  const fetchUnits = async () => {
+    try {
+      const response = await unitAPI.getAll();
+      if (response && response.success && Array.isArray(response.data)) {
+        setUnits(response.data);
+      } else {
+        console.warn('Invalid units response:', response);
+        setUnits([]);
+      }
+    } catch (error) {
+      console.error('Error fetching units:', error);
+      setUnits([]);
     }
   };
 
@@ -834,7 +900,8 @@ const InventorySystem = () => {
         // ถ้าเป็นประเภท Disbursement ให้นับจาก quantity
         if (type && type.usage_type === 'Disbursement') {
           const total = parseInt(eq.quantity) || 0;
-          const available = parseInt(eq.quantity_available) || total; // ใช้ quantity_available ถ้ามี ไม่งั้นใช้ quantity
+          const parsedAvailable = Number.parseInt(eq.quantity_available, 10);
+          const available = Number.isNaN(parsedAvailable) ? total : parsedAvailable; // ใช้ quantity_available ถ้ามี แม้เป็น 0
 
           totalDisbursementItems += total;
           availableDisbursementItems += available;
@@ -881,14 +948,14 @@ const InventorySystem = () => {
       status: equipment.status || 'Available',
       credit: equipment.credit || 0,
       quantity: equipment.quantity || 1,
+      unit: equipment.unit || 'ชิ้น',
       image: null
     });
 
     if (equipment.image_path) {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
       setEditImagePreview({
         type: 'server',
-        url: `${API_URL}${equipment.image_path}`
+        url: equipment.image_path
       });
     } else {
       setEditImagePreview(null);
@@ -1006,8 +1073,6 @@ const InventorySystem = () => {
     setIsSaving(true);
     try {
       const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
       if (editFormData.image) {
         // ส่งด้วย FormData ถ้ามีรูปภาพใหม่
         const formData = new FormData();
@@ -1017,9 +1082,10 @@ const InventorySystem = () => {
         formData.append('status', editFormData.status);
         formData.append('credit', editFormData.credit);
         formData.append('quantity', editFormData.quantity);
+        formData.append('unit', editFormData.unit || 'ชิ้น');
         formData.append('image', editFormData.image);
 
-        const response = await fetch(`${API_URL}/api/equipment/${editFormData.equipment_id}`, {
+        const response = await fetch(`/api/equipment/${editFormData.equipment_id}`, {
           method: 'PUT',
           headers: {
             'Authorization': `Bearer ${token}`
@@ -1044,7 +1110,8 @@ const InventorySystem = () => {
           type_id: editFormData.type_id,
           status: editFormData.status,
           credit: editFormData.credit,
-          quantity: editFormData.quantity
+          quantity: editFormData.quantity,
+          unit: editFormData.unit || 'ชิ้น'
         });
 
         toast.success(response.message || 'แก้ไขอุปกรณ์สำเร็จ');
@@ -1241,8 +1308,8 @@ const InventorySystem = () => {
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && selectedEquipment && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl transform transition-all animate-scaleIn">
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-xl sm:rounded-2xl w-full max-w-full sm:max-w-lg shadow-2xl transform transition-all animate-scaleIn">
             {/* Header */}
             <div className="bg-gradient-to-r from-red-500 to-red-600 px-6 py-4 flex items-center justify-between rounded-t-2xl">
               <div className="flex items-center space-x-3">
@@ -1291,11 +1358,11 @@ const InventorySystem = () => {
                     {selectedEquipment.image_path ? (
                       <img
                         className="h-20 w-20 rounded-xl object-cover border-2 border-gray-300 shadow-md"
-                        src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${selectedEquipment.image_path}`}
+                        src={selectedEquipment.image_path}
                         alt={selectedEquipment.equipment_name}
                         onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = 'https://via.placeholder.com/100?text=No+Image';
+                          console.error('❌ Equipment detail image failed:', selectedEquipment.image_path);
+                          e.target.style.display = 'none';
                         }}
                       />
                     ) : (
@@ -1343,7 +1410,7 @@ const InventorySystem = () => {
                         <div>
                           <p className="text-xs text-gray-600 mb-1">จำนวน</p>
                           <p className="text-sm font-semibold text-gray-900">
-                            {selectedEquipment.quantity || 1} ชิ้น
+                            {selectedEquipment.quantity || 1} {selectedEquipment.unit || 'ชิ้น'}
                           </p>
                         </div>
                         <div>
@@ -1387,8 +1454,8 @@ const InventorySystem = () => {
 
       {/* Edit Modal */}
       {showEditModal && selectedEquipment && editFormData && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl transform transition-all animate-scaleIn max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-xl sm:rounded-2xl w-full max-w-full sm:max-w-3xl shadow-2xl transform transition-all animate-scaleIn max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 flex items-center justify-between rounded-t-2xl sticky top-0 z-10">
               <div className="flex items-center space-x-3">
@@ -1539,6 +1606,49 @@ const InventorySystem = () => {
                 />
                 {editErrors.quantity && (
                   <p className="mt-1 text-sm text-red-500">{editErrors.quantity}</p>
+                )}
+              </div>
+
+              {/* Unit */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  หน่วยนับ <span className="text-red-500">*</span>
+                </label>
+                <select
+                  name="unit"
+                  value={editFormData.unit || 'ชิ้น'}
+                  onChange={handleEditChange}
+                  className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${editErrors.unit ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                  disabled={isSaving}
+                >
+                  {units.length > 0 ? (
+                    units.map((unit) => (
+                      <option key={unit.unit_id} value={unit.unit_name}>
+                        {unit.unit_name}
+                      </option>
+                    ))
+                  ) : (
+                    // Fallback options
+                    <>
+                      <option value="ชิ้น">ชิ้น</option>
+                      <option value="อัน">อัน</option>
+                      <option value="เครื่อง">เครื่อง</option>
+                      <option value="ชุด">ชุด</option>
+                      <option value="แท่ง">แท่ง</option>
+                      <option value="แผ่น">แผ่น</option>
+                      <option value="เล่ม">เล่ม</option>
+                      <option value="กล่อง">กล่อง</option>
+                      <option value="เส้น">เส้น</option>
+                      <option value="ม้วน">ม้วน</option>
+                      <option value="ขวด">ขวด</option>
+                      <option value="ตัว">ตัว</option>
+                      <option value="คู่">คู่</option>
+                    </>
+                  )}
+                </select>
+                {editErrors.unit && (
+                  <p className="mt-1 text-sm text-red-500">{editErrors.unit}</p>
                 )}
               </div>
 

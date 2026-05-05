@@ -1,4 +1,4 @@
-const { formatSuccessResponse, formatErrorResponse } = require('../utils');
+const { formatSuccessResponse, formatErrorResponse, groupTrendDataByDateRange } = require('../utils');
 const { HTTP_STATUS } = require('../constants');
 const { pool } = require('../config/db');
 const { Member, Admin, Student, SystemSettings } = require('../models');
@@ -11,6 +11,12 @@ const authService = require('../services/authService');
 const historyService = require('../services/user/historyService');
 const profileService = require('../services/user/profileService');
 const reportService = require('../services/user/reportService');
+
+// Thai months for date formatting
+const thaiMonths = [
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+];
 
 // @desc    ลงทะเบียนผู้ใช้ใหม่
 // @route   POST /api/users/register
@@ -35,9 +41,9 @@ exports.register = async (req, res) => {
       );
     }
     
-    if (!/^[a-zA-Zก-๙\s]+$/.test(first_name.trim())) {
+    if (!/^[ก-๙]+$/.test(first_name.trim())) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json(
-        formatErrorResponse('ชื่อต้องเป็นตัวอักษรภาษาไทยหรือภาษาอังกฤษเท่านั้น ไม่อนุญาตให้มีอักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
+        formatErrorResponse('ชื่อต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
       );
     }
     
@@ -48,25 +54,17 @@ exports.register = async (req, res) => {
       );
     }
     
-    if (!/^[a-zA-Zก-๙\s]+$/.test(last_name.trim())) {
+    if (!/^[ก-๙]+$/.test(last_name.trim())) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json(
-        formatErrorResponse('นามสกุลต้องเป็นตัวอักษรภาษาไทยหรือภาษาอังกฤษเท่านั้น ไม่อนุญาตให้มีอักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
+        formatErrorResponse('นามสกุลต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
       );
     }
     
-    // ✅ ตรวจสอบรูปแบบอีเมลและ domain @rmuti.ac.th สำหรับนักศึกษา
-    const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(email)) {
+    // ✅ ตรวจสอบรูปแบบอีเมล: อนุญาตเฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข และต้องลงท้ายด้วย @rmuti.ac.th
+    const emailRegex = /^[a-zA-Z]+(\.[a-zA-Z]+)*@rmuti\.ac\.th$/;
+    if (!emailRegex.test(email.toLowerCase())) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json(
-        formatErrorResponse('รูปแบบอีเมลไม่ถูกต้อง', HTTP_STATUS.BAD_REQUEST)
-      );
-    }
-    
-    // ✅ สำหรับการสมัครสมาชิกทั่วไป (public registration) ต้องเป็น @rmuti.ac.th เท่านั้น
-    // (Admin เพิ่มผู้ใช้จะใช้ endpoint อื่น)
-    if (!email.toLowerCase().endsWith('@rmuti.ac.th')) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json(
-        formatErrorResponse('กรุณาใช้อีเมลของมหาวิทยาลัย (@rmuti.ac.th) เท่านั้น', HTTP_STATUS.BAD_REQUEST)
+        formatErrorResponse('รูปแบบอีเมลไม่ถูกต้อง (ใช้ได้เฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข และต้องลงท้ายด้วย @rmuti.ac.th)', HTTP_STATUS.BAD_REQUEST)
       );
     }
     
@@ -77,9 +75,17 @@ exports.register = async (req, res) => {
     }
     
     // ตรวจสอบรหัสผ่าน
-    if (password.length < 6 || password.length > 100) {
+    if (password.length < 8) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json(
-        formatErrorResponse('รหัสผ่านต้องมีความยาว 6-100 ตัวอักษร', HTTP_STATUS.BAD_REQUEST)
+        formatErrorResponse('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร', HTTP_STATUS.BAD_REQUEST)
+      );
+    }
+
+    // ตรวจสอบรูปแบบรหัสผ่าน: ต้องมีตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น
+    const passwordRegex = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/;
+    if (!passwordRegex.test(password)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json(
+        formatErrorResponse('รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น', HTTP_STATUS.BAD_REQUEST)
       );
     }
     
@@ -123,6 +129,14 @@ exports.register = async (req, res) => {
     const { student_code, member_type, faculty_id, major_id } = req.body;
     const finalMemberType = member_type || 'student'; // default เป็น student
     
+    // ✅ ตรวจสอบว่า member_type เป็นค่าที่ถูกต้อง
+    const validMemberTypes = ['student', 'teacher', 'staff'];
+    if (!validMemberTypes.includes(finalMemberType)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json(
+        formatErrorResponse(`ประเภทสมาชิกไม่ถูกต้อง (ต้องเป็น ${validMemberTypes.join(', ')})`, HTTP_STATUS.BAD_REQUEST)
+      );
+    }
+    
     // ✅ ถ้าเป็น student ต้องมีรหัสนักศึกษา
     if (finalMemberType === 'student') {
       if (!student_code) {
@@ -154,7 +168,10 @@ exports.register = async (req, res) => {
       password: hashedPassword,
       member_type: finalMemberType,
       credit: userCredit,
-      status: 'active'
+      status: 'active',
+      student_code: finalMemberType === 'student' ? student_code : null,
+      faculty_id: faculty_id || null,
+      major_id: major_id || null
     });
     
     // สร้าง Student record สำหรับนักศึกษา
@@ -752,6 +769,14 @@ exports.uploadProfileImage = profileService.profileUpload.single('profile_image'
 exports.updateProfileImage = async (req, res) => {
   try {
     const userId = req.user.member_id;
+    // console.log('updateProfileImage - userId from req.user:', userId);
+    // console.log('updateProfileImage - req.user:', req.user);
+
+    if (!userId) {
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json(
+        formatErrorResponse('ไม่พบข้อมูล user_id', HTTP_STATUS.UNAUTHORIZED)
+      );
+    }
 
     if (!req.file) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json(
@@ -766,10 +791,15 @@ exports.updateProfileImage = async (req, res) => {
     );
   } catch (error) {
     console.error('Upload profile image error:', error);
-    if (req.file && req.file.path) {
+    // ไม่ต้องลบไฟล์ที่นี่ เพราะ service ลบให้แล้ว
+    // แต่ถ้าเป็น error อื่นที่ไม่ใช่ "ไม่พบผู้ใช้" ให้ลบไฟล์
+    if (req.file && req.file.path && error.message !== 'ไม่พบผู้ใช้') {
       try {
         const fs = require('fs');
-        fs.unlinkSync(req.file.path);
+        if (fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+          // console.log('Deleted uploaded file in controller:', req.file.path);
+        }
       } catch (err) {
         console.error('Error deleting uploaded file:', err);
       }
@@ -900,31 +930,27 @@ exports.getUserReports = async (req, res) => {
       average_borrow_duration: parseFloat(borrowStats[0].average_borrow_duration || 0).toFixed(1)
     };
 
-    // 2. แนวโน้มการยืม-คืนรายเดือน
-    const [monthlyTrends] = await pool.query(`
+    // 2. แนวโน้มการยืม-คืนรายวัน (จะ group ตามช่วงเวลาลาحقาً)
+    const [dailyTrends] = await pool.query(`
       SELECT 
-        DATE_FORMAT(bt.created_at, '%Y-%m') as month,
+        DATE(bt.created_at) as date,
         COUNT(*) as borrowings,
         SUM(CASE WHEN bt.is_returned = 1 THEN 1 ELSE 0 END) as returns,
         SUM(CASE WHEN bt.is_returned = 1 AND rt.days_overdue > 0 THEN 1 ELSE 0 END) as late
       FROM borrowing_transactions bt
       LEFT JOIN return_transactions rt ON bt.transaction_id = rt.borrowing_id
       WHERE bt.member_id = ? AND bt.created_at BETWEEN ? AND ?
-      GROUP BY DATE_FORMAT(bt.created_at, '%Y-%m')
-      ORDER BY month
+      GROUP BY DATE(bt.created_at)
+      ORDER BY date
     `, [userId, startDate, endDate]);
 
-    // แปลงเดือนเป็นภาษาไทย
-    const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-    const borrowing_trends = monthlyTrends.map(item => {
-      const [year, month] = item.month.split('-');
-      return {
-        month: thaiMonths[parseInt(month) - 1],
-        borrowings: item.borrowings,
-        returns: item.returns,
-        late: item.late
-      };
-    });
+    // แปลงเป็นรูปแบบสำหรับ grouping
+    const borrowing_trends = dailyTrends.map(item => ({
+      date: item.date instanceof Date ? item.date.toISOString().split('T')[0] : item.date,
+      borrowings: item.borrowings,
+      returns: item.returns,
+      late: item.late
+    }));
 
     // 3. ประวัติเครดิต - รองรับรายวัน/รายเดือน/รายปี
     let creditQuery;
@@ -1150,7 +1176,7 @@ exports.getUserReports = async (req, res) => {
     res.status(HTTP_STATUS.OK).json(
       formatSuccessResponse({
         overview,
-        borrowing_trends,
+        borrowing_trends: groupTrendDataByDateRange(borrowing_trends, dateRange),
         credit_history: credit_history_data,
         equipment_categories,
         recent_activities,

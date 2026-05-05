@@ -80,20 +80,41 @@ const errorHandler = (err, req, res, next) => {
   }
 
   // Send error response
-  res.status(statusCode).json({
+  const response = {
     success: false,
-    message,
-    ...(process.env.NODE_ENV === 'development' && {
-      stack: err.stack,
-      error: err
-    })
-  });
+    message
+  };
+  
+  // แสดง stack trace เฉพาะใน development mode
+  if (process.env.NODE_ENV === 'development') {
+    response.stack = err.stack;
+    response.error = err;
+  }
+  
+  res.status(statusCode).json(response);
 };
 
 /**
  * Not Found Handler
  */
 const notFound = (req, res, next) => {
+  // Bot/Scanner paths ที่ไม่ต้อง log
+  const ignorePaths = [
+    '/favicon.ico', '/.env', '/phpmyadmin', '/wp-admin', '/admin',
+    '/geoserver', '/cfide', '/cgi-bin', '/magento', '/joomla',
+    '/drupal', '/portal', '/owa', '/api/.env', '/vendor',
+    '/xmlrpc', '/config', '/backup', '/.git'
+  ];
+  
+  const shouldIgnore = ignorePaths.some(path => 
+    req.originalUrl.toLowerCase().includes(path.toLowerCase())
+  );
+  
+  // ไม่ log error สำหรับ bot scanning
+  if (!shouldIgnore) {
+    logger.logError('Error occurred', new Error(`ไม่พบ - ${req.originalUrl}`));
+  }
+  
   const error = new Error(`ไม่พบ - ${req.originalUrl}`);
   error.statusCode = 404;
   next(error);

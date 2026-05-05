@@ -21,13 +21,9 @@ const AdminReports = () => {
   const [customEndDate, setCustomEndDate] = useState('');
   const [reportType, setReportType] = useState('overview');
   const [exportFormat, setExportFormat] = useState('pdf');
-  const [trendPeriod, setTrendPeriod] = useState('daily'); // daily, monthly, yearly
-  const [disbursementPeriod, setDisbursementPeriod] = useState('daily'); // daily, monthly, yearly
-  const [disbursementUsagePeriod, setDisbursementUsagePeriod] = useState('all'); // all, daily, monthly, yearly
-  const [disbursementSort, setDisbursementSort] = useState('desc'); // desc = มากสุด, asc = น้อยสุด
-  const [equipmentSort, setEquipmentSort] = useState('desc'); // desc = มากสุด, asc = น้อยสุด
-  const [equipmentPeriod, setEquipmentPeriod] = useState('all'); // all, daily, monthly, yearly
-  const [creditPeriod, setCreditPeriod] = useState('monthly'); // daily, monthly, yearly
+  const [creditPeriod, setCreditPeriod] = useState('daily'); // daily, monthly, yearly for credit chart
+  const [borrowingPeriod, setBorrowingPeriod] = useState('daily'); // daily, monthly, yearly for borrowing chart
+  // Removed individual period selectors - using global dateRange only
   const [rawCreditData, setRawCreditData] = useState([]); // เก็บข้อมูล credit ดิบไว้
   const [dashboardData, setDashboardData] = useState({
     overview: {
@@ -49,10 +45,10 @@ const AdminReports = () => {
     topEquipment: []
   });
 
-  // Fetch data only when dateRange, reportType, equipmentPeriod, or disbursementUsagePeriod changes
+  // Fetch data when dateRange, reportType, creditPeriod, or borrowingPeriod changes
   useEffect(() => {
     fetchReportData();
-  }, [dateRange, reportType, equipmentPeriod, disbursementUsagePeriod, dateRangeType, customStartDate, customEndDate]);
+  }, [dateRange, reportType, creditPeriod, borrowingPeriod, dateRangeType, customStartDate, customEndDate]);
 
   const fetchReportData = async () => {
     setLoading(true);
@@ -63,12 +59,12 @@ const AdminReports = () => {
         return;
       }
       
-      // ดึงข้อมูล credit แบบรายวันเสมอ แล้ว aggregate ฝั่ง frontend
+      // Fetch all data based on global dateRange and creditPeriod
       const response = await getReportsStats(
         dateRangeType === 'custom' ? null : dateRange, 
-        equipmentPeriod, 
-        'daily', 
-        disbursementUsagePeriod,
+        'all', 
+        creditPeriod, 
+        'all',
         dateRangeType === 'custom' ? customStartDate : null,
         dateRangeType === 'custom' ? customEndDate : null
       );
@@ -76,17 +72,11 @@ const AdminReports = () => {
         // เก็บข้อมูล credit ดิบไว้
         setRawCreditData(response.data.creditAnalysis || []);
         
-        // Debug: ดูข้อมูล equipmentUsage ที่ได้รับจาก API
-        console.log('📊 API Response - equipmentUsage:', response.data.equipmentUsage);
-        
         // อัปเดต dashboard data โดยไม่รวม creditAnalysis ที่จะถูก process แยก
         setDashboardData({
           ...response.data,
           creditAnalysis: response.data.creditAnalysis || []
         });
-        
-        // Debug: ดูข้อมูลหลัง setState
-        console.log('📦 DashboardData.equipmentUsage after setState:', response.data.equipmentUsage);
       } else {
         toast.error('ไม่สามารถดึงข้อมูลรายงานได้');
       }
@@ -121,7 +111,13 @@ const AdminReports = () => {
         const blob = await downloadAdminReportPDF(
           dateRangeType === 'custom' ? null : dateRange,
           dateRangeType === 'custom' ? customStartDate : null,
-          dateRangeType === 'custom' ? customEndDate : null
+          dateRangeType === 'custom' ? customEndDate : null,
+          {
+            equipmentPeriod: 'all',
+            creditPeriod,
+            borrowingPeriod,
+            disbursementPeriod: 'all'
+          }
         );
         const filename = `admin-report-${dateLabel}-${new Date().getTime()}.pdf`;
         downloadFile(blob, filename);
@@ -131,7 +127,13 @@ const AdminReports = () => {
         const blob = await downloadAdminReportExcel(
           dateRangeType === 'custom' ? null : dateRange,
           dateRangeType === 'custom' ? customStartDate : null,
-          dateRangeType === 'custom' ? customEndDate : null
+          dateRangeType === 'custom' ? customEndDate : null,
+          {
+            equipmentPeriod: 'all',
+            creditPeriod,
+            borrowingPeriod,
+            disbursementPeriod: 'all'
+          }
         );
         const filename = `admin-report-${dateLabel}-${new Date().getTime()}.xlsx`;
         downloadFile(blob, filename);
@@ -151,24 +153,39 @@ const AdminReports = () => {
       return [];
     }
 
-    const trends = dashboardData.borrowingTrends;
+    // ตรวจสอบว่ามีข้อมูลจริงหรือทุกค่าเป็น 0
+    const hasRealData = dashboardData.borrowingTrends.some(item => 
+      (item.borrowings > 0 || item.returns > 0 || item.overdue > 0)
+    );
 
-    if (trendPeriod === 'daily') {
-      return trends;
+    // ถ้าทุกค่าเป็น 0 ให้ return empty array เพื่อแสดง empty state
+    if (!hasRealData) {
+      return [];
     }
 
+    // If daily, return raw data
+    if (borrowingPeriod === 'daily') {
+      return dashboardData.borrowingTrends;
+    }
+
+    // Aggregate by month or year
     const aggregated = {};
 
-    trends.forEach(item => {
-      const date = new Date(item.date);
+    dashboardData.borrowingTrends.forEach(item => {
+      let dateStr = item.date;
+      if (typeof dateStr === 'object' && dateStr !== null) {
+        dateStr = new Date(dateStr).toISOString().split('T')[0];
+      } else if (typeof dateStr === 'string' && dateStr.includes('T')) {
+        dateStr = dateStr.split('T')[0];
+      }
+
+      const [year, month, day] = dateStr.split('-');
       let key;
 
-      if (trendPeriod === 'monthly') {
-        // Group by month (YYYY-MM)
-        key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      } else if (trendPeriod === 'yearly') {
-        // Group by year (YYYY)
-        key = String(date.getFullYear());
+      if (borrowingPeriod === 'monthly') {
+        key = `${year}-${month}`;
+      } else if (borrowingPeriod === 'yearly') {
+        key = year;
       }
 
       if (!aggregated[key]) {
@@ -188,13 +205,24 @@ const AdminReports = () => {
     return Object.values(aggregated).sort((a, b) => a.date.localeCompare(b.date));
   };
 
-  // Aggregate credit data ฝั่ง frontend (จากข้อมูลรายวัน)
+  // Aggregate credit data based on selected period
   const getAggregatedCreditData = () => {
     if (!rawCreditData || rawCreditData.length === 0) {
       return [];
     }
 
-    // ถ้าเป็น daily ใช้ข้อมูลดิบเลย
+    // ตรวจสอบว่ามีข้อมูลจริงหรือทุกค่าเป็น 0 (และไม่ใช่ fallback data)
+    const hasRealData = rawCreditData.some(item => 
+      (item.earned > 0 || item.spent > 0 || item.balance > 0) && 
+      item.period !== '2025-12-01' // ไม่นับ fallback data
+    );
+
+    // ถ้าทุกค่าเป็น 0 หรือเป็น fallback data ให้ return empty array
+    if (!hasRealData) {
+      return [];
+    }
+
+    // If daily, return raw data
     if (creditPeriod === 'daily') {
       return rawCreditData;
     }
@@ -202,7 +230,6 @@ const AdminReports = () => {
     const aggregated = {};
 
     rawCreditData.forEach(item => {
-      // แปลง period ให้เป็นรูปแบบ YYYY-MM-DD
       let periodStr = item.period;
       if (typeof periodStr === 'object' && periodStr !== null) {
         periodStr = new Date(periodStr).toISOString().split('T')[0];
@@ -210,15 +237,12 @@ const AdminReports = () => {
         periodStr = periodStr.split('T')[0];
       }
 
-      // Parse date จาก string
       const [year, month, day] = periodStr.split('-');
       let key;
 
       if (creditPeriod === 'monthly') {
-        // Group by month (YYYY-MM)
         key = `${year}-${month}`;
       } else if (creditPeriod === 'yearly') {
-        // Group by year (YYYY)
         key = year;
       }
 
@@ -235,126 +259,96 @@ const AdminReports = () => {
       aggregated[key].earned += item.earned || 0;
       aggregated[key].spent += item.spent || 0;
       
-      // ใช้ balance จากวันล่าสุดในช่วงนั้น
       if (periodStr >= aggregated[key].latestDate) {
         aggregated[key].balance = item.balance || 0;
         aggregated[key].latestDate = periodStr;
       }
     });
 
-    // Sort และลบ field ที่ใช้ภายใน
     return Object.values(aggregated)
       .sort((a, b) => a.period.localeCompare(b.period))
       .map(({ latestDate, ...rest }) => rest);
   };
 
-  // Aggregate disbursement trends data based on selected period
-  const getAggregatedDisbursements = () => {
-    if (!dashboardData.disbursementTrends || dashboardData.disbursementTrends.length === 0) {
-      return [];
-    }
-
-    const trends = dashboardData.disbursementTrends;
-
-    if (disbursementPeriod === 'daily') {
-      return trends;
-    }
-
-    const aggregated = {};
-
-    trends.forEach(item => {
-      const date = new Date(item.date);
-      let key;
-
-      if (disbursementPeriod === 'monthly') {
-        key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      } else if (disbursementPeriod === 'yearly') {
-        key = String(date.getFullYear());
-      }
-
-      if (!aggregated[key]) {
-        aggregated[key] = {
-          date: key,
-          total: 0,
-          pending: 0,
-          approved: 0,
-          completed: 0
-        };
-      }
-
-      aggregated[key].total += item.total || 0;
-      aggregated[key].pending += item.pending || 0;
-      aggregated[key].approved += item.approved || 0;
-      aggregated[key].completed += item.completed || 0;
-    });
-
-    return Object.values(aggregated).sort((a, b) => a.date.localeCompare(b.date));
-  };
-
-  // Format disbursement date label based on period
-  const formatDisbursementDateLabel = (value) => {
-    if (disbursementPeriod === 'daily') {
-      return new Date(value).toLocaleDateString('th-TH', { month: 'short', day: 'numeric' });
-    } else if (disbursementPeriod === 'monthly') {
-      const [year, month] = value.split('-');
-      return new Date(year, month - 1).toLocaleDateString('th-TH', { year: 'numeric', month: 'short' });
-    } else if (disbursementPeriod === 'yearly') {
-      return value;
-    }
-    return value;
-  };
-
-  // Format disbursement tooltip label based on period
-  const formatDisbursementTooltipLabel = (value) => {
-    if (disbursementPeriod === 'daily') {
-      return new Date(value).toLocaleDateString('th-TH');
-    } else if (disbursementPeriod === 'monthly') {
-      const [year, month] = value.split('-');
-      return new Date(year, month - 1).toLocaleDateString('th-TH', { year: 'numeric', month: 'long' });
-    } else if (disbursementPeriod === 'yearly') {
-      return `ปี ${value}`;
-    }
-    return value;
-  };
-
-  // Format date label based on period
+  // Removed disbursement period functions - using raw data directly
+  
+  // Format date label based on borrowing period
   const formatDateLabel = (value) => {
-    if (trendPeriod === 'daily') {
-      return new Date(value).toLocaleDateString('th-TH', { month: 'short', day: 'numeric' });
-    } else if (trendPeriod === 'monthly') {
-      const [year, month] = value.split('-');
-      return new Date(year, month - 1).toLocaleDateString('th-TH', { year: 'numeric', month: 'short' });
-    } else if (trendPeriod === 'yearly') {
-      return value;
+    if (!value) return '';
+    
+    try {
+      if (borrowingPeriod === 'daily') {
+        const date = new Date(value);
+        if (isNaN(date.getTime())) return value;
+        return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }).replace(' พ.ศ. ', ' ');
+      } else if (borrowingPeriod === 'monthly') {
+        const [year, month] = value.split('-');
+        if (!year || !month) return value;
+        const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+        if (isNaN(date.getTime())) return value;
+        const formatted = date.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' });
+        return formatted.replace(' พ.ศ. ', ' ');
+      } else if (borrowingPeriod === 'yearly') {
+        const buddhistYear = parseInt(value) + 543;
+        if (isNaN(buddhistYear)) return value;
+        return buddhistYear.toString();
+      }
+    } catch (error) {
+      console.error('Error formatting date label:', error, value);
     }
     return value;
   };
 
-  // Format tooltip label based on period
+  // Format tooltip label based on borrowing period
   const formatTooltipLabel = (value) => {
-    if (trendPeriod === 'daily') {
-      return new Date(value).toLocaleDateString('th-TH');
-    } else if (trendPeriod === 'monthly') {
-      const [year, month] = value.split('-');
-      return new Date(year, month - 1).toLocaleDateString('th-TH', { year: 'numeric', month: 'long' });
-    } else if (trendPeriod === 'yearly') {
-      return `ปี ${value}`;
+    if (!value) return '';
+    
+    try {
+      if (borrowingPeriod === 'daily') {
+        return new Date(value).toLocaleDateString('th-TH');
+      } else if (borrowingPeriod === 'monthly') {
+        const [year, month] = value.split('-');
+        if (!year || !month) return value;
+        const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+        if (isNaN(date.getTime())) return value;
+        return date.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+      } else if (borrowingPeriod === 'yearly') {
+        const buddhistYear = parseInt(value) + 543;
+        if (isNaN(buddhistYear)) return value;
+        return `ปี ${buddhistYear}`;
+      }
+    } catch (error) {
+      console.error('Error formatting tooltip label:', error, value);
     }
     return value;
   };
 
-  // Format credit period label (for X-axis)
+  // Get X-axis label for borrowing chart based on selected period
+  const getBorrowingXAxisLabel = () => {
+    if (borrowingPeriod === 'daily') return 'วันที่';
+    if (borrowingPeriod === 'monthly') return 'เดือน';
+    if (borrowingPeriod === 'yearly') return 'ปี';
+    return 'ช่วงเวลา';
+  };
+
+  // Get X-axis label for credit chart
+  const getCreditXAxisLabel = () => {
+    if (creditPeriod === 'daily') return 'วันที่';
+    if (creditPeriod === 'monthly') return 'เดือน';
+    if (creditPeriod === 'yearly') return 'ปี';
+    return 'ช่วงเวลา';
+  };
+
+  // Format credit period label based on selected period
   const formatCreditPeriodLabel = (value) => {
     if (!value) return '';
     
     try {
       if (creditPeriod === 'daily') {
-        // รายวัน: 6 ธ.ค.
         const date = new Date(value);
         if (isNaN(date.getTime())) return value;
         return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }).replace(' พ.ศ. ', ' ');
       } else if (creditPeriod === 'monthly') {
-        // รายเดือน: ธ.ค. 2568
         const [year, month] = value.split('-');
         if (!year || !month) return value;
         const date = new Date(parseInt(year), parseInt(month) - 1, 1);
@@ -362,7 +356,6 @@ const AdminReports = () => {
         const formatted = date.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' });
         return formatted.replace(' พ.ศ. ', ' ');
       } else if (creditPeriod === 'yearly') {
-        // รายปี: 2568
         const buddhistYear = parseInt(value) + 543;
         if (isNaN(buddhistYear)) return value;
         return buddhistYear.toString();
@@ -381,22 +374,13 @@ const AdminReports = () => {
 
     let filtered = [...dashboardData.equipmentUsage];
     
-    // Debug: ดูข้อมูลก่อน filter
-    console.log('🔍 Equipment Usage before filter:', filtered);
-    
-    // Sort by count
-    if (equipmentSort === 'desc') {
-      filtered.sort((a, b) => b.count - a.count);
-    } else {
-      filtered.sort((a, b) => a.count - b.count);
-    }
-    
-    console.log('✅ Equipment Usage after filter:', filtered);
+    // Sort by count (most to least)
+    filtered.sort((a, b) => b.count - a.count);
     
     return filtered;
   };
 
-  // Get filtered and sorted disbursement usage data
+  // Get filtered disbursement usage data (sorted by count descending)
   const getFilteredDisbursementUsage = () => {
     if (!dashboardData.disbursementUsage || dashboardData.disbursementUsage.length === 0) {
       return [];
@@ -404,12 +388,8 @@ const AdminReports = () => {
 
     let filtered = [...dashboardData.disbursementUsage];
     
-    // Sort by count
-    if (disbursementSort === 'desc') {
-      filtered.sort((a, b) => b.count - a.count);
-    } else {
-      filtered.sort((a, b) => a.count - b.count);
-    }
+    // Sort by count (most to least)
+    filtered.sort((a, b) => b.count - a.count);
     
     return filtered;
   };
@@ -429,51 +409,154 @@ const AdminReports = () => {
     <div className="bg-gray-50 min-h-screen p-3 sm:p-4 md:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-xl shadow-lg p-4 sm:p-5 md:p-6 text-white">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="bg-white/20 backdrop-blur-sm p-2.5 rounded-lg border border-white/30 flex-shrink-0">
-                <FiBarChart className="w-6 h-6 text-white" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">รายงานและสถิติ</h1>
-                <p className="text-emerald-100 text-sm mb-2">วิเคราะห์ข้อมูลการใช้งานระบบ</p>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="bg-white/20 px-2.5 py-1 rounded-full border border-white/30 inline-flex items-center">
-                    <FiActivity className="w-3.5 h-3.5 mr-1" />
-                    ยืม: {dashboardData.overview.totalBorrowings}
-                  </span>
-                  <span className="bg-white/20 px-2.5 py-1 rounded-full border border-white/30 inline-flex items-center">
-                    <FiUsers className="w-3.5 h-3.5 mr-1" />
-                    ผู้ใช้: {dashboardData.overview.totalUsers}
-                  </span>
+        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-lg sm:rounded-xl md:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-6 text-white">
+          {/* Desktop Layout */}
+          <div className="hidden md:flex md:flex-col md:gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-lg border border-white/30 flex-shrink-0">
+                  <FiBarChart className="w-6 h-6 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h1 className="text-xl md:text-2xl font-bold text-white mb-1">รายงานและสถิติ</h1>
+                  <p className="text-emerald-100 text-sm mb-2">วิเคราะห์ข้อมูลการใช้งานระบบ</p>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="bg-white/20 px-2.5 py-1 rounded-full border border-white/30 inline-flex items-center">
+                      <FiActivity className="w-3.5 h-3.5 mr-1" />
+                      ยืม: {dashboardData.overview.totalBorrowings}
+                    </span>
+                    <span className="bg-white/20 px-2.5 py-1 rounded-full border border-white/30 inline-flex items-center">
+                      <FiUsers className="w-3.5 h-3.5 mr-1" />
+                      ผู้ใช้: {dashboardData.overview.totalUsers}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 sm:items-center flex-shrink-0">
-                <div className="flex items-center space-x-2">
-                  <label className="text-white text-sm font-medium">ประเภท:</label>
-                  <select
-                    value={dateRangeType}
-                    onChange={(e) => {
-                      setDateRangeType(e.target.value);
-                      if (e.target.value === 'preset') {
-                        setCustomStartDate('');
-                        setCustomEndDate('');
-                      }
-                    }}
-                    className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-xl px-3 py-2 text-white placeholder-white/70 focus:ring-2 focus:ring-white/50 text-sm"
-                  >
-                    <option value="preset" className="text-gray-800">ช่วงเวลาที่กำหนด</option>
-                    <option value="custom" className="text-gray-800">กำหนดเอง</option>
-                  </select>
+            <div className="flex flex-wrap gap-2 items-center">
+              <div className="flex items-center space-x-2">
+                <label className="text-white text-sm font-medium">ประเภท:</label>
+                <select
+                  value={dateRangeType}
+                  onChange={(e) => {
+                    setDateRangeType(e.target.value);
+                    if (e.target.value === 'preset') {
+                      setCustomStartDate('');
+                      setCustomEndDate('');
+                    }
+                  }}
+                  className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-xl px-3 py-2 text-white placeholder-white/70 focus:ring-2 focus:ring-white/50 text-sm"
+                >
+                  <option value="preset" className="text-gray-800">ช่วงเวลาที่กำหนด</option>
+                  <option value="custom" className="text-gray-800">กำหนดเอง</option>
+                </select>
+              </div>
+              
+              {dateRangeType === 'preset' ? (
+                <select
+                  value={dateRange}
+                  onChange={(e) => setDateRange(e.target.value)}
+                  className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-white/50"
+                >
+                  <option value="7days" className="text-gray-800">7 วันล่าสุด</option>
+                  <option value="30days" className="text-gray-800">30 วันล่าสุด</option>
+                  <option value="3months" className="text-gray-800">3 เดือนล่าสุด</option>
+                  <option value="1year" className="text-gray-800">1 ปีล่าสุด</option>
+                </select>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50"
+                  />
+                  <span className="text-white text-xs">-</span>
+                  <input
+                    type="date"
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    min={customStartDate}
+                    className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50"
+                  />
                 </div>
+              )}
+              
+              <select
+                value={exportFormat}
+                onChange={(e) => setExportFormat(e.target.value)}
+                className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-white/50"
+              >
+                <option value="pdf" className="text-gray-800">PDF</option>
+                <option value="excel" className="text-gray-800">Excel</option>
+              </select>
+              <button
+                onClick={fetchReportData}
+                className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30"
+              >
+                <FiRefreshCw className="w-4 h-4 text-white" />
+              </button>
+              <button
+                onClick={exportReport}
+                disabled={loading}
+                className="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 flex items-center gap-2 disabled:opacity-50 text-sm"
+              >
+                <FiDownload className="w-4 h-4" />
+                ส่งออก
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile Layout */}
+          <div className="md:hidden space-y-3">
+            {/* Row 1: Header */}
+            <div className="flex items-start gap-2">
+              <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg border border-white/30 flex-shrink-0">
+                <FiBarChart className="w-5 h-5 text-white" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h1 className="text-base font-bold text-white">รายงานและสถิติ</h1>
+                <p className="text-emerald-100 text-xs">วิเคราะห์ข้อมูลการใช้งานระบบ</p>
+              </div>
+            </div>
+
+            {/* Row 2: Badges - Horizontal Scroll */}
+            <div className="overflow-x-auto -mx-3 px-3">
+              <div className="flex gap-2 pb-1">
+                <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 inline-flex items-center text-xs whitespace-nowrap flex-shrink-0">
+                  <FiActivity className="w-3 h-3 mr-1" />
+                  ยืม: {dashboardData.overview.totalBorrowings}
+                </span>
+                <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 inline-flex items-center text-xs whitespace-nowrap flex-shrink-0">
+                  <FiUsers className="w-3 h-3 mr-1" />
+                  ผู้ใช้: {dashboardData.overview.totalUsers}
+                </span>
+              </div>
+            </div>
+
+            {/* Row 3: Controls - Horizontal Scroll */}
+            <div className="overflow-x-auto -mx-3 px-3">
+              <div className="flex gap-2 pb-1">
+                <select
+                  value={dateRangeType}
+                  onChange={(e) => {
+                    setDateRangeType(e.target.value);
+                    if (e.target.value === 'preset') {
+                      setCustomStartDate('');
+                      setCustomEndDate('');
+                    }
+                  }}
+                  className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-xs focus:ring-2 focus:ring-white/50 flex-shrink-0 min-w-[140px]"
+                >
+                  <option value="preset" className="text-gray-800">ช่วงเวลาที่กำหนด</option>
+                  <option value="custom" className="text-gray-800">กำหนดเอง</option>
+                </select>
                 
                 {dateRangeType === 'preset' ? (
                   <select
                     value={dateRange}
                     onChange={(e) => setDateRange(e.target.value)}
-                    className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-white/50"
+                    className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-xs focus:ring-2 focus:ring-white/50 flex-shrink-0 min-w-[120px]"
                   >
                     <option value="7days" className="text-gray-800">7 วันล่าสุด</option>
                     <option value="30days" className="text-gray-800">30 วันล่าสุด</option>
@@ -481,117 +564,75 @@ const AdminReports = () => {
                     <option value="1year" className="text-gray-800">1 ปีล่าสุด</option>
                   </select>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <>
                     <input
                       type="date"
                       value={customStartDate}
                       onChange={(e) => setCustomStartDate(e.target.value)}
-                      className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50"
+                      className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50 flex-shrink-0"
                     />
-                    <span className="text-white text-xs">-</span>
                     <input
                       type="date"
                       value={customEndDate}
                       onChange={(e) => setCustomEndDate(e.target.value)}
                       min={customStartDate}
-                      className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50"
+                      className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-2 py-1.5 text-white text-xs focus:ring-2 focus:ring-white/50 flex-shrink-0"
                     />
-                  </div>
+                  </>
                 )}
                 
                 <select
                   value={exportFormat}
                   onChange={(e) => setExportFormat(e.target.value)}
-                  className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-white/50"
+                  className="bg-white/20 backdrop-blur-sm border border-white/30 rounded-lg px-3 py-2 text-white text-xs focus:ring-2 focus:ring-white/50 flex-shrink-0 min-w-[80px]"
                 >
                   <option value="pdf" className="text-gray-800">PDF</option>
                   <option value="excel" className="text-gray-800">Excel</option>
                 </select>
                 <button
                   onClick={fetchReportData}
-                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30"
+                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 flex-shrink-0"
                 >
                   <FiRefreshCw className="w-4 h-4 text-white" />
                 </button>
                 <button
                   onClick={exportReport}
                   disabled={loading}
-                  className="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 flex items-center gap-2 disabled:opacity-50 text-sm"
+                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 disabled:opacity-50 flex-shrink-0"
                 >
-                  <FiDownload className="w-4 h-4" />
-                  <span className="hidden sm:inline">ส่งออก</span>
+                  <FiDownload className="w-4 h-4 text-white" />
                 </button>
-              </div>
-            </div>
-          </div>
-
-        {/* Key Metrics */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow border border-gray-200 p-5">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-gray-500 mb-1">การยืมทั้งหมด</p>
-                <p className="text-3xl font-bold text-gray-900">{dashboardData.overview.totalBorrowings}</p>
-              </div>
-              <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-3 rounded-xl shadow-sm">
-                <FiActivity className="w-6 h-6 text-white" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow border border-gray-200 p-5">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-gray-500 mb-1">การเบิกจ่าย</p>
-                <p className="text-3xl font-bold text-gray-900">{dashboardData.overview.totalDisbursements || 0}</p>
-                <p className="text-xs text-purple-600 mt-2 font-medium">รายการทั้งหมด</p>
-              </div>
-              <div className="bg-gradient-to-br from-purple-500 to-purple-600 p-3 rounded-xl shadow-sm">
-                <FiPackage className="w-6 h-6 text-white" />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow border border-gray-200 p-5">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-gray-500 mb-1">เกินกำหนด</p>
-                <p className="text-3xl font-bold text-gray-900">{dashboardData.overview.overdueBorrowings}</p>
-                {dashboardData.overview.overdueBorrowings > 0 && (
-                  <p className="text-xs text-red-600 mt-2 font-medium">ต้องติดตาม</p>
-                )}
-              </div>
-              <div className="bg-gradient-to-br from-red-500 to-red-600 p-3 rounded-xl shadow-sm">
-                <FiAlertTriangle className="w-6 h-6 text-white" />
               </div>
             </div>
           </div>
         </div>
 
         {/* Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
           {/* Borrowing Trends */}
-          <div className="bg-white rounded-xl shadow-md border border-gray-200 p-5">
-            <div className="flex items-center justify-between mb-5">
+          <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-6">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">แนวโน้มการยืม-คืน</h2>
-                <p className="text-gray-500 text-sm mt-0.5">การยืมและการคืนรายวัน</p>
+                <h2 className="text-xl font-bold text-gray-900">แนวโน้มการยืม-คืน</h2>
+                <p className="text-gray-600 text-sm mt-1">การยืมและการคืนตามช่วงเวลาที่เลือก</p>
               </div>
               <div className="flex items-center gap-2">
                 <select
-                  value={trendPeriod}
-                  onChange={(e) => setTrendPeriod(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
+                  value={borrowingPeriod}
+                  onChange={(e) => setBorrowingPeriod(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
                 >
                   <option value="daily">รายวัน</option>
                   <option value="monthly">รายเดือน</option>
                   <option value="yearly">รายปี</option>
                 </select>
-                <FiBarChart className="w-5 h-5 text-gray-400" />
+                <FiBarChart className="w-6 h-6 text-gray-400" />
               </div>
             </div>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={getAggregatedTrends()}>
+            <div style={{ width: '100%', height: '380px', minHeight: '380px' }}>
+              {getAggregatedTrends().length > 0 ? (
+                <ResponsiveContainer width="100%" height={380} key={`borrowing-${dateRange}-${borrowingPeriod}-${dateRangeType}`}>
+                  <BarChart data={getAggregatedTrends()} margin={{ top: 5, right: 20, left: 10, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
                 <XAxis 
                   dataKey="date" 
@@ -599,10 +640,15 @@ const AdminReports = () => {
                   fontSize={11}
                   angle={-45}
                   textAnchor="end"
-                  height={80}
+                  height={90}
                   tickFormatter={formatDateLabel}
+                  label={{ value: getBorrowingXAxisLabel(), position: 'insideBottom', offset: -5, style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
                 />
-                <YAxis stroke="#6b7280" fontSize={12} />
+                <YAxis 
+                  stroke="#6b7280" 
+                  fontSize={12}
+                  label={{ value: 'จำนวนรายการ', angle: -90, position: 'insideLeft', style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                />
                 <Tooltip 
                   contentStyle={{
                     backgroundColor: '#f9fafb',
@@ -611,7 +657,7 @@ const AdminReports = () => {
                   }}
                   labelFormatter={formatTooltipLabel}
                 />
-                <Legend />
+                <Legend wrapperStyle={{ paddingTop: '10px' }} />
                 <Bar 
                   dataKey="borrowings" 
                   fill="#3b82f6" 
@@ -630,40 +676,31 @@ const AdminReports = () => {
                   name="เกินกำหนด"
                   radius={[4, 4, 0, 0]}
                 />
-              </BarChart>
-            </ResponsiveContainer>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+              <div className="flex items-center justify-center h-[380px] text-gray-400">
+                  <div className="text-center">
+                    <FiBarChart className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                    <p className="text-lg font-medium">ยังไม่มีข้อมูลการยืม-คืน</p>
+                    <p className="text-sm mt-2">ข้อมูลจะแสดงเมื่อมีการทำรายการยืม-คืนอุปกรณ์</p>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Equipment Usage */}
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">การใช้งานตามประเภท</h2>
-                <p className="text-gray-600 text-sm">10 อันดับประเภทที่ถูกยืม (ตั้งแต่ 1 ธ.ค. 2025)</p>
+                <p className="text-gray-600 text-sm mt-1">10 อันดับประเภทที่ถูกยืมตามช่วงเวลาที่เลือก</p>
               </div>
               <FiPieChart className="w-6 h-6 text-gray-400" />
             </div>
-            <div className="flex items-center space-x-3 mb-4">
-              <select
-                value={equipmentSort}
-                onChange={(e) => setEquipmentSort(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
-              >
-                <option value="desc">มากสุด → น้อยสุด</option>
-                <option value="asc">น้อยสุด → มากสุด</option>
-              </select>
-              <select
-                value={equipmentPeriod}
-                onChange={(e) => setEquipmentPeriod(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
-              >
-                <option value="all">ทั้งหมด</option>
-                <option value="daily">รายวัน</option>
-                <option value="monthly">รายเดือน</option>
-                <option value="yearly">รายปี</option>
-              </select>
-            </div>
-            <ResponsiveContainer width="100%" height={300}>
+            <div style={{ width: '100%', height: '380px', minHeight: '380px' }}>
+              <ResponsiveContainer width="100%" height={380} key={`equipment-${dateRange}-${dateRangeType}`}>
               <PieChart>
                 <Pie
                   data={getFilteredEquipmentUsage()}
@@ -684,26 +721,27 @@ const AdminReports = () => {
                     backgroundColor: '#f9fafb',
                     border: '1px solid #e5e7eb',
                     borderRadius: '8px',
-                    maxWidth: '350px',
-                    padding: '12px'
+                    maxWidth: '280px',
+                    padding: '10px'
                   }}
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
                       const data = payload[0].payload;
+                      const topEquipments = data.topEquipments?.slice(0, 5) || []; // แสดงแค่ 5 อันดับแรก
                       return (
-                        <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-200">
-                          <p className="font-bold text-gray-900 mb-2">{data.category}</p>
-                          <p className="text-sm text-gray-700 mb-2">
+                        <div className="bg-white p-2 rounded-lg shadow-lg border border-gray-200">
+                          <p className="font-bold text-gray-900 mb-1.5 text-sm">{data.category}</p>
+                          <p className="text-xs text-gray-700 mb-1">
                             ยืมทั้งหมด: <span className="font-semibold">{data.count} ครั้ง</span> ({data.percentage}%)
                           </p>
-                          {data.topEquipments && data.topEquipments.length > 0 && (
-                            <div className="mt-2 pt-2 border-t border-gray-200">
-                              <p className="text-xs font-semibold text-gray-600 mb-1">10 อันดับอุปกรณ์ยอดนิยม:</p>
-                              <div className="max-h-48 overflow-y-auto">
-                                {data.topEquipments.map((eq, idx) => (
-                                  <div key={idx} className="flex justify-between text-xs text-gray-600 py-1">
-                                    <span className="truncate mr-2">{idx + 1}. {eq.name}</span>
-                                    <span className="font-semibold text-blue-600">{eq.borrowCount} ครั้ง</span>
+                          {topEquipments.length > 0 && (
+                            <div className="mt-1.5 pt-1.5 border-t border-gray-200">
+                              <p className="text-xs font-semibold text-gray-600 mb-1">5 อันดับยอดนิยม:</p>
+                              <div className="space-y-0.5">
+                                {topEquipments.map((eq, idx) => (
+                                  <div key={idx} className="flex justify-between text-xs text-gray-600">
+                                    <span className="truncate mr-2 max-w-[160px]">{idx + 1}. {eq.name}</span>
+                                    <span className="font-semibold text-blue-600 whitespace-nowrap">{eq.borrowCount} ครั้ง</span>
                                   </div>
                                 ))}
                               </div>
@@ -721,40 +759,22 @@ const AdminReports = () => {
                   formatter={(value, entry) => entry.payload.category}
                 />
               </PieChart>
-            </ResponsiveContainer>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
 
         {/* Disbursement Usage by Type */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 mb-8">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-xl font-bold text-gray-900">การเบิกจ่ายตามประเภท</h2>
-              <p className="text-gray-600 text-sm">10 อันดับประเภทที่ถูกเบิกจ่าย (ตั้งแต่ 1 ธ.ค. 2025)</p>
+              <p className="text-gray-600 text-sm mt-1">10 อันดับประเภทที่ถูกเบิกจ่ายตามช่วงเวลาที่เลือก</p>
             </div>
             <FiPackage className="w-6 h-6 text-gray-400" />
           </div>
-          <div className="flex items-center space-x-3 mb-4">
-            <select
-              value={disbursementSort}
-              onChange={(e) => setDisbursementSort(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
-            >
-              <option value="desc">มากสุด → น้อยสุด</option>
-              <option value="asc">น้อยสุด → มากสุด</option>
-            </select>
-            <select
-              value={disbursementUsagePeriod}
-              onChange={(e) => setDisbursementUsagePeriod(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
-            >
-              <option value="all">ทั้งหมด</option>
-              <option value="daily">รายวัน</option>
-              <option value="monthly">รายเดือน</option>
-              <option value="yearly">รายปี</option>
-            </select>
-          </div>
-          <ResponsiveContainer width="100%" height={300}>
+          <div style={{ width: '100%', height: '380px', minHeight: '380px' }}>
+            <ResponsiveContainer width="100%" height={380} key={`disbursement-${dateRange}-${dateRangeType}`}>
             <PieChart>
               <Pie
                 data={getFilteredDisbursementUsage()}
@@ -775,29 +795,30 @@ const AdminReports = () => {
                   backgroundColor: '#f9fafb',
                   border: '1px solid #e5e7eb',
                   borderRadius: '8px',
-                  maxWidth: '350px',
-                  padding: '12px'
+                  maxWidth: '280px',
+                  padding: '10px'
                 }}
                 content={({ active, payload }) => {
                   if (active && payload && payload.length) {
                     const data = payload[0].payload;
+                    const topEquipments = data.topEquipments?.slice(0, 5) || []; // แสดงแค่ 5 อันดับแรก
                     return (
-                      <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-200">
-                        <p className="font-bold text-gray-900 mb-2">{data.category}</p>
-                        <p className="text-sm text-gray-700 mb-2">
+                      <div className="bg-white p-2 rounded-lg shadow-lg border border-gray-200">
+                        <p className="font-bold text-gray-900 mb-1.5 text-sm">{data.category}</p>
+                        <p className="text-xs text-gray-700 mb-1">
                           เบิกทั้งหมด: <span className="font-semibold">{data.count} ครั้ง</span> ({data.percentage}%)
                         </p>
-                        <p className="text-sm text-gray-700 mb-2">
+                        <p className="text-xs text-gray-700 mb-1">
                           จำนวน: <span className="font-semibold">{data.totalQuantity || 0} ชิ้น</span>
                         </p>
-                        {data.topEquipments && data.topEquipments.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-gray-200">
-                            <p className="text-xs font-semibold text-gray-600 mb-1">10 อันดับอุปกรณ์ที่เบิกบ่อย:</p>
-                            <div className="max-h-48 overflow-y-auto">
-                              {data.topEquipments.map((eq, idx) => (
-                                <div key={idx} className="flex justify-between text-xs text-gray-600 py-1">
-                                  <span className="truncate mr-2">{idx + 1}. {eq.name}</span>
-                                  <span className="font-semibold text-purple-600">{eq.disbursementCount} ครั้ง ({eq.totalQuantity} ชิ้น)</span>
+                        {topEquipments.length > 0 && (
+                          <div className="mt-1.5 pt-1.5 border-t border-gray-200">
+                            <p className="text-xs font-semibold text-gray-600 mb-1">5 อันดับที่เบิกบ่อย:</p>
+                            <div className="space-y-0.5">
+                              {topEquipments.map((eq, idx) => (
+                                <div key={idx} className="flex justify-between text-xs text-gray-600">
+                                  <span className="truncate mr-2 max-w-[140px]">{idx + 1}. {eq.name}</span>
+                                  <span className="font-semibold text-purple-600 whitespace-nowrap text-2xs">{eq.disbursementCount} ครั้ง ({eq.totalQuantity} ชิ้น)</span>
                                 </div>
                               ))}
                             </div>
@@ -815,32 +836,41 @@ const AdminReports = () => {
                 formatter={(value, entry) => entry.payload.category}
               />
             </PieChart>
-          </ResponsiveContainer>
+            </ResponsiveContainer>
+          </div>
         </div>
 
         {/* User Activity & Credit Analysis */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
           {/* Faculty & Major Borrowing Activity */}
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
+          <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">การยืมแยกตามคณะและสาขา</h2>
-                <p className="text-gray-600 text-sm">คณะและสาขาที่มีการยืมมากที่สุด (Top 10)</p>
+                <p className="text-gray-600 text-sm mt-1">คณะและสาขาที่มีการยืมมากที่สุด (Top 7)</p>
               </div>
               <FiUsers className="w-6 h-6 text-gray-400" />
             </div>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={dashboardData.userActivity}>
+            <div style={{ width: '100%', height: '400px', minHeight: '400px' }}>
+              <ResponsiveContainer width="100%" height={400} key={`user-activity-${dateRange}-${dateRangeType}`}>
+              <BarChart data={dashboardData.userActivity.slice(0, 7)} margin={{ bottom: 20, left: 10, right: 10, top: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
                 <XAxis 
                   dataKey="department" 
                   stroke="#6b7280"
                   fontSize={10}
-                  angle={-45}
+                  angle={-25}
                   textAnchor="end"
-                  height={100}
+                  height={120}
+                  interval={0}
+                  tick={{ width: 120 }}
+                  label={{ value: 'คณะ/สาขา', position: 'insideBottom', offset: -15, style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
                 />
-                <YAxis stroke="#6b7280" fontSize={12} />
+                <YAxis 
+                  stroke="#6b7280" 
+                  fontSize={12}
+                  label={{ value: 'จำนวน', angle: -90, position: 'insideLeft', style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                />
                 <Tooltip 
                   contentStyle={{
                     backgroundColor: '#f9fafb',
@@ -854,6 +884,7 @@ const AdminReports = () => {
                   }}
                 />
                 <Legend 
+                  wrapperStyle={{ paddingTop: '10px' }}
                   formatter={(value) => {
                     if (value === 'users') return 'จำนวนนักศึกษา';
                     if (value === 'borrowings') return 'จำนวนการยืม';
@@ -863,40 +894,47 @@ const AdminReports = () => {
                 <Bar dataKey="users" fill="#3b82f6" name="users" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="borrowings" fill="#10b981" name="borrowings" radius={[4, 4, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Credit Analysis */}
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-xl font-bold text-gray-900">การใช้เครดิต</h2>
-                <p className="text-gray-600 text-sm">การได้รับและใช้เครดิต (ตั้งแต่ 1 ธ.ค. 2025)</p>
+                <p className="text-gray-600 text-sm mt-1">การได้รับและใช้เครดิตตามช่วงเวลาที่เลือก</p>
               </div>
-              <FiDollarSign className="w-6 h-6 text-gray-400" />
-            </div>
-            <div className="flex items-center space-x-3 mb-4">
-              <select
-                value={creditPeriod}
-                onChange={(e) => setCreditPeriod(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
-              >
-                <option value="daily">รายวัน</option>
-                <option value="monthly">รายเดือน</option>
-                <option value="yearly">รายปี</option>
-              </select>
+              <div className="flex items-center gap-2">
+                <select
+                  value={creditPeriod}
+                  onChange={(e) => setCreditPeriod(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent bg-white"
+                >
+                  <option value="daily">รายวัน</option>
+                  <option value="monthly">รายเดือน</option>
+                  <option value="yearly">รายปี</option>
+                </select>
+                <FiDollarSign className="w-6 h-6 text-gray-400" />
+              </div>
             </div>
             {dashboardData.creditAnalysis && dashboardData.creditAnalysis.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={getAggregatedCreditData()}>
+              <div style={{ width: '100%', height: '380px', minHeight: '380px' }}>
+                <ResponsiveContainer width="100%" height={380} key={`credit-${dateRange}-${creditPeriod}-${dateRangeType}`}>
+                <BarChart data={getAggregatedCreditData()} margin={{ top: 5, right: 20, left: 10, bottom: 10 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
                   <XAxis 
                     dataKey="period" 
                     stroke="#6b7280" 
                     fontSize={12}
                     tickFormatter={formatCreditPeriodLabel}
+                    label={{ value: getCreditXAxisLabel(), position: 'insideBottom', offset: -5, style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
                   />
-                  <YAxis stroke="#6b7280" fontSize={12} />
+                  <YAxis 
+                    stroke="#6b7280" 
+                    fontSize={12}
+                    label={{ value: 'จำนวนเครดิต', angle: -90, position: 'insideLeft', style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                  />
                   <Tooltip 
                     contentStyle={{
                       backgroundColor: '#f9fafb',
@@ -904,11 +942,11 @@ const AdminReports = () => {
                       borderRadius: '8px'
                     }}
                   />
-                  <Legend />
+                  <Legend wrapperStyle={{ paddingTop: '10px' }} />
                   <Bar
                     dataKey="balance"
-                    fill="#f59e0b"
-                    name="เครดิตคงเหลือ"
+                    fill="#3b82f6"
+                    name="เครดิตสุทธิ"
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
@@ -924,7 +962,8 @@ const AdminReports = () => {
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
-              </ResponsiveContainer>
+                </ResponsiveContainer>
+              </div>
             ) : (
               <div className="flex items-center justify-center h-[300px] text-gray-400">
                 <div className="text-center">
@@ -939,18 +978,18 @@ const AdminReports = () => {
 
         {/* Top Equipment - Full Width */}
         <div className="mb-8">
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-            <div className="p-6 border-b border-gray-100">
+          <div className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+            <div className="p-6 border-b border-gray-200">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">อุปกรณ์ยอดนิยม</h2>
-                  <p className="text-gray-600 text-sm">อุปกรณ์ที่ถูกยืมมากที่สุด</p>
+                  <p className="text-gray-600 text-sm mt-1">อุปกรณ์ที่ถูกยืมมากที่สุด</p>
                 </div>
                 <FiPackage className="w-6 h-6 text-gray-400" />
               </div>
             </div>
             <div className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {dashboardData.topEquipment.map((equipment, index) => (
                   <div key={index} className="flex items-start justify-between p-4 bg-gradient-to-br from-gray-50 to-white rounded-xl border border-gray-100 hover:shadow-md transition-shadow">
                     <div className="flex items-start space-x-3 flex-1 min-w-0 pr-3">

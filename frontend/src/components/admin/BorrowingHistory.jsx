@@ -410,7 +410,7 @@ const BorrowingHistory = () => {
                           <div className="flex items-center">
                             {borrowing.profile_image ? (
                               <img
-                                src={borrowing.profile_image.startsWith('http') ? borrowing.profile_image : `${API_URL}${borrowing.profile_image}`}
+                                src={borrowing.profile_image}
                                 alt={`${borrowing.first_name} ${borrowing.last_name}`}
                                 className="h-8 w-8 rounded-full mr-3"
                               />
@@ -431,11 +431,11 @@ const BorrowingHistory = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-sm font-medium text-gray-900">
-                            {borrowing.quantity_borrowed} ชิ้น
+                            {borrowing.quantity_borrowed} {borrowing.unit || 'ชิ้น'}
                           </div>
                           {borrowing.quantity_remaining > 0 && borrowing.quantity_remaining < borrowing.quantity_borrowed && (
                             <div className="text-xs text-orange-600">
-                              เหลือ {borrowing.quantity_remaining} ชิ้น
+                              เหลือ {borrowing.quantity_remaining} {borrowing.unit || 'ชิ้น'}
                             </div>
                           )}
                         </td>
@@ -558,7 +558,7 @@ const BorrowingHistory = () => {
 
       {/* Image Modal */}
       {showImageModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-2 sm:p-4">
           <div className="relative max-w-4xl max-h-full">
             <button
               onClick={() => setShowImageModal(false)}

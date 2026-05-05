@@ -3,11 +3,11 @@ import { API_ENDPOINTS } from '../constants';
 import { setupInterceptors } from './interceptors';
 
 // Export API_URL for backward compatibility
-export const API_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+export const API_URL = import.meta.env.VITE_API_URL || '';
 
 // ตั้งค่า axios instance
 const API = axios.create({
-  baseURL: `${API_URL}/api`,
+  baseURL: '/api',
   timeout: import.meta.env.VITE_API_TIMEOUT || 30000,
   headers: {
     'Content-Type': 'application/json',
@@ -68,6 +68,7 @@ export const userAPI = {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
+        timeout: 120000, // 2 นาที สำหรับอัปโหลดรูปขนาดใหญ่จากมือถือ
       });
       return response.data;
     } catch (error) {
@@ -614,6 +615,70 @@ export const disbursementAPI = {
       return response.data;
     } catch (error) {
       console.error('Error rejecting disbursement request:', error);
+      throw error;
+    }
+  }
+};
+
+// Unit API
+export const unitAPI = {
+  getAll: async (activeOnly = true) => {
+    try {
+      const params = activeOnly ? { active_only: 'true' } : {};
+      const response = await API.get('/units', { params });
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching units:', error);
+      throw error;
+    }
+  },
+  
+  getById: async (id) => {
+    try {
+      const response = await API.get(`/units/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching unit:', error);
+      throw error;
+    }
+  },
+  
+  getByCategory: async () => {
+    try {
+      const response = await API.get('/units/by-category');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching units by category:', error);
+      throw error;
+    }
+  },
+  
+  create: async (unitData) => {
+    try {
+      const response = await API.post('/units', unitData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating unit:', error);
+      throw error;
+    }
+  },
+  
+  update: async (id, unitData) => {
+    try {
+      const response = await API.put(`/units/${id}`, unitData);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating unit:', error);
+      throw error;
+    }
+  },
+  
+  delete: async (id) => {
+    try {
+      const response = await API.delete(`/units/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting unit:', error);
       throw error;
     }
   }

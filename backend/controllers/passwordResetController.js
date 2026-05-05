@@ -9,18 +9,18 @@ const { sendPasswordResetEmail } = require('../utils/emailService');
  */
 const forgotPassword = async (req, res) => {
   try {
-    console.log('🔔 [Forgot Password] Request received:', req.body);
+    // console.log('🔔 [Forgot Password] Request received:', req.body);
     const { email } = req.body;
 
     if (!email) {
-      console.log('❌ [Forgot Password] Email not provided');
+      // console.log('❌ [Forgot Password] Email not provided');
       return res.status(400).json({
         success: false,
         message: 'กรุณาระบุอีเมล'
       });
     }
 
-    console.log('🔍 [Forgot Password] Searching for email:', email);
+    // console.log('🔍 [Forgot Password] Searching for email:', email);
     
     // ตรวจสอบว่ามีอีเมลนี้ในระบบหรือไม่ (ทั้ง members และ admins)
     const [members] = await pool.query(
@@ -35,11 +35,11 @@ const forgotPassword = async (req, res) => {
 
     const users = [...members, ...admins];
 
-    console.log('📊 [Forgot Password] Users found:', users.length, users.length > 0 ? `(${users[0].user_type})` : '');
+    // console.log('📊 [Forgot Password] Users found:', users.length, users.length > 0 ? `(${users[0].user_type})` : '');
 
     // ถ้าไม่เจออีเมล ก็ตอบว่าส่งแล้ว (เพื่อความปลอดภัย ไม่เปิดเผยว่ามีอีเมลในระบบหรือไม่)
     if (users.length === 0) {
-      console.log('⚠️ [Forgot Password] Email not found in system');
+      // console.log('⚠️ [Forgot Password] Email not found in system');
       return res.json({
         success: true,
         message: 'หากอีเมลนี้มีในระบบ เราจะส่งลิงก์รีเซ็ตรหัสผ่านไปให้'
@@ -48,7 +48,7 @@ const forgotPassword = async (req, res) => {
 
     const user = users[0];
 
-    console.log('🔐 [Forgot Password] Generating reset token for user:', user.email);
+    // console.log('🔐 [Forgot Password] Generating reset token for user:', user.email);
     
     // สร้าง reset token (random 32 bytes = 64 hex characters)
     const resetToken = crypto.randomBytes(32).toString('hex');
@@ -56,21 +56,21 @@ const forgotPassword = async (req, res) => {
     // กำหนดเวลาหมดอายุ (30 นาที)
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
 
-    console.log('💾 [Forgot Password] Saving token to database...');
+    // console.log('💾 [Forgot Password] Saving token to database...');
     
     // ลบ token เก่าของ email นี้ (ถ้ามี)
     await pool.query(
-      'DELETE FROM password_reset_tokens WHERE email = ?',
+      'DELETE FROM password_resets WHERE email = ?',
       [email.toLowerCase()]
     );
 
     // บันทึก token ใหม่
     await pool.query(
-      'INSERT INTO password_reset_tokens (email, token, expires_at) VALUES (?, ?, ?)',
+      'INSERT INTO password_resets (email, token, expires_at, created_at) VALUES (?, ?, ?, NOW())',
       [email.toLowerCase(), resetToken, expiresAt]
     );
 
-    console.log('📧 [Forgot Password] Sending email to:', email);
+    // console.log('📧 [Forgot Password] Sending email to:', email);
     
     // ส่งอีเมล
     const emailResult = await sendPasswordResetEmail(
@@ -79,13 +79,13 @@ const forgotPassword = async (req, res) => {
       `${user.first_name} ${user.last_name}`
     );
 
-    console.log('📬 [Forgot Password] Email send result:', emailResult);
+    // console.log('📬 [Forgot Password] Email send result:', emailResult);
 
     if (!emailResult.success) {
       console.error('❌ [Forgot Password] Failed to send email:', emailResult);
       // ถึงแม้ส่งอีเมลไม่สำเร็จ ก็ยังบันทึก token ไว้ (เผื่อส่งอีเมลทีหลัง)
     } else {
-      console.log('✅ [Forgot Password] Email sent successfully!');
+      // console.log('✅ [Forgot Password] Email sent successfully!');
     }
 
     res.json({
@@ -120,8 +120,8 @@ const verifyResetToken = async (req, res) => {
 
     // ตรวจสอบ token
     const [tokens] = await pool.query(
-      `SELECT * FROM password_reset_tokens 
-       WHERE token = ? AND expires_at > NOW() AND used = FALSE`,
+      `SELECT * FROM password_resets 
+       WHERE token = ? AND expires_at > NOW() AND is_used = 0`,
       [token]
     );
 
@@ -181,10 +181,19 @@ const resetPassword = async (req, res) => {
       });
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       return res.status(400).json({
         success: false,
-        message: 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร'
+        message: 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร'
+      });
+    }
+
+    // ตรวจสอบรูปแบบรหัสผ่าน: ต้องมีตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น
+    const passwordRegex = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/;
+    if (!passwordRegex.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น'
       });
     }
 
@@ -192,8 +201,8 @@ const resetPassword = async (req, res) => {
 
     // ตรวจสอบ token
     const [tokens] = await connection.query(
-      `SELECT * FROM password_reset_tokens 
-       WHERE token = ? AND expires_at > NOW() AND used = FALSE
+      `SELECT * FROM password_resets 
+       WHERE token = ? AND expires_at > NOW() AND is_used = 0
        FOR UPDATE`,
       [token]
     );
@@ -249,8 +258,8 @@ const resetPassword = async (req, res) => {
 
     // ทำเครื่องหมายว่า token ถูกใช้แล้ว
     await connection.query(
-      'UPDATE password_reset_tokens SET used = TRUE WHERE id = ?',
-      [resetToken.id]
+      'UPDATE password_resets SET is_used = 1, used_at = NOW() WHERE reset_id = ?',
+      [resetToken.reset_id]
     );
 
     await connection.commit();

@@ -74,16 +74,20 @@ const getReportsData = async (dateRange, customStartDate = null, customEndDate =
       SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completed_borrowings,
       SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) as pending_borrowings,
       SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END) as rejected_borrowings,
-      SUM(CASE 
-        WHEN (status = 'Approved' OR status = 'Borrowed') 
-        AND expected_return_date < CURDATE() 
-        AND (quantity_borrowed - COALESCE(total_returned, 0)) > 0
-        THEN 1 ELSE 0 
-      END) as overdue_borrowings,
       AVG(DATEDIFF(expected_return_date, borrow_date)) as avg_borrow_days
     FROM borrowing_transactions
     WHERE created_at BETWEEN ? AND ?
   `, [startDate, endDate]);
+
+  // Query overdue borrowings แยกต่างหาก - ไม่กรองด้วย date range เพราะต้องการทุกรายการที่เกินกำหนด
+  const [overdueStats] = await pool.query(`
+    SELECT 
+      COUNT(*) as overdue_borrowings
+    FROM borrowing_transactions
+    WHERE (status = 'Approved' OR status = 'Borrowed')
+      AND expected_return_date < NOW()
+      AND (quantity_borrowed - COALESCE(total_returned, 0)) > 0
+  `);
 
   const [disbursementStats] = await pool.query(`
     SELECT 
@@ -151,7 +155,7 @@ const getReportsData = async (dateRange, customStartDate = null, customEndDate =
       SUM(CASE WHEN bt.status = 'Completed' THEN 1 ELSE 0 END) as completed_borrowings,
       SUM(CASE 
         WHEN bt.status IN ('Approved', 'Borrowed') 
-        AND bt.expected_return_date < CURDATE() 
+        AND bt.expected_return_date < NOW()
         AND (bt.quantity_borrowed - COALESCE(bt.total_returned, 0)) > 0
         THEN 1 ELSE 0 
       END) as overdue_count
@@ -209,7 +213,7 @@ const getReportsData = async (dateRange, customStartDate = null, customEndDate =
       totalBorrowings: parseInt(borrowingStats[0].total_borrowings) || 0,
       activeBorrowings: parseInt(borrowingStats[0].active_borrowings) || 0,
       completedBorrowings: parseInt(borrowingStats[0].completed_borrowings) || 0,
-      overdueBorrowings: parseInt(borrowingStats[0].overdue_borrowings) || 0,
+      overdueBorrowings: parseInt(overdueStats[0].overdue_borrowings) || 0,
       totalUsers: parseInt(userStats[0].total_users) || 0,
       activeUsers: parseInt(userStats[0].active_users) || 0,
       totalEquipment: parseInt(equipmentStats[0].total_equipment) || 0,

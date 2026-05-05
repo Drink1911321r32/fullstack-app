@@ -180,7 +180,7 @@ const LendingTable = ({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto mobile-scroll-x">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
@@ -234,14 +234,16 @@ const LendingTable = ({
                       {getEquipmentName(item.equipment_id)}
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">
+                  <td className="px-3 xs:px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-xs sm:text-sm text-gray-900">
                       {new Date(item.borrowed_date).toLocaleDateString('th-TH')}
+                      <span className="hidden lg:inline"> {new Date(item.borrowed_date).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">
+                  <td className="px-3 xs:px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-xs sm:text-sm text-gray-900">
                       {new Date(item.return_date).toLocaleDateString('th-TH')}
+                      <span className="hidden lg:inline"> {new Date(item.return_date).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -492,7 +494,7 @@ const LendingSystem = () => {
       </div>
 
       {/* สถิติสรุป */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <LendingStatsCard
           title="รายการทั้งหมด"
           value={lendingStats.total}

@@ -26,16 +26,20 @@ const BorrowEquipment = () => {
   const [loading, setLoading] = useState(false);
   const [maxBorrowDays, setMaxBorrowDays] = useState(7); // ค่าเริ่มต้น 7 วัน
     const [penaltyType, setPenaltyType] = useState('day'); // ค่าเริ่มต้น รายวัน
+  const [penaltyCredit, setPenaltyCredit] = useState(10); // ค่าเริ่มต้น 10 เครดิต/ชม.
   const [requestDetails, setRequestDetails] = useState({
     purpose: '',
-    expected_return_date: '',
+    expected_return_date: (() => {
+      const date = new Date();
+      // เริ่มต้นที่วันนี้ (ผู้ใช้สามารถเลือกเพิ่มได้ตาม max_borrow_days)
+      return date.toISOString().split('T')[0];
+    })(),
     expected_return_time: '17:00',
     location: ''
   });
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(12);
+  const [itemsPerPage] = useState(8);
   const [showAllRequests, setShowAllRequests] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // grid or list
   const [sortBy, setSortBy] = useState('equipment_name');
   const [sortOrder, setSortOrder] = useState('asc');
@@ -49,15 +53,29 @@ const BorrowEquipment = () => {
   // ฟังก์ชัน refresh ข้อมูล user (เครดิต)
   const refreshUserCredit = async () => {
     try {
+      console.log('🔄 Refreshing user credit...');
       const response = await userAPI.getUserProfile();
+      console.log('📡 API Response:', response);
+      
       if (response.data && response.data.success) {
         const updatedUser = response.data.data;
-        setUserData(updatedUser);
+        // console.log('✅ User credit refreshed:', updatedUser.credit);
+        // สร้าง object ใหม่เพื่อให้ React detect การเปลี่ยนแปลง
+        setUserData({...updatedUser});
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser));
-        console.log('✅ User credit refreshed:', updatedUser.credit);
+      } else if (response.success) {
+        // บางครั้ง response ไม่มี .data wrapper
+        const updatedUser = response.data || response;
+        // console.log('✅ User credit refreshed (alt format):', updatedUser.credit);
+        // สร้าง object ใหม่เพื่อให้ React detect การเปลี่ยนแปลง
+        setUserData({...updatedUser});
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUser));
+      } else {
+        console.warn('⚠️ Unexpected response format:', response);
       }
     } catch (error) {
-      console.error('Error refreshing user credit:', error);
+      console.error('❌ Error refreshing user credit:', error);
+      console.error('❌ Error details:', error.response?.data);
     }
   };
 
@@ -67,13 +85,15 @@ const BorrowEquipment = () => {
     if (storedUserData) {
       try {
         const parsedUser = JSON.parse(storedUserData);
+        // console.log('📦 Loaded user from localStorage:', parsedUser.credit);
         setUserData(parsedUser);
       } catch (error) {
         console.error('Error parsing user data:', error);
       }
     }
 
-    // Refresh user credit เมื่อ component mount
+    // Force refresh user credit ทันทีเมื่อเข้าหน้า
+    // console.log('🚀 Component mounted - Force refreshing credit...');
     refreshUserCredit();
 
     const fetchData = async () => {
@@ -81,7 +101,14 @@ const BorrowEquipment = () => {
       try {
         const response = await axios.get(`${API_URL}/api/users/settings/public/max_borrow_days`);
         if (response.data && response.data.success) {
-          setMaxBorrowDays(Number(response.data.data.setting_value) || 7);
+          const days = Number(response.data.data.setting_value) || 7;
+          setMaxBorrowDays(days);
+          // ใช้วันนี้เป็น default (ผู้ใช้สามารถเลือกเพิ่มได้ไม่เกิน max_borrow_days)
+          const returnDate = new Date();
+          setRequestDetails(prev => ({
+            ...prev,
+            expected_return_date: returnDate.toISOString().split('T')[0]
+          }));
         }
       } catch (error) {
         // Using default max_borrow_days: 7
@@ -100,6 +127,20 @@ const BorrowEquipment = () => {
         // Silently use default 'day'
       }
       
+      // ดึงค่า penalty_credit_per_hour จาก settings
+      try {
+        const resCredit = await fetch(`${API_URL}/api/users/settings/public/penalty_credit_per_hour`);
+        if (resCredit.ok) {
+          const data = await resCredit.json();
+          if (data && data.success) {
+            setPenaltyCredit(Number(data.data.setting_value) || 10);
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to fetch penalty_credit_per_hour setting, using default:', error);
+        // Silently use default 10
+      }
+      
       await fetchEquipmentTypes();
       await fetchLoanableEquipment();
       await fetchBorrowRequests();
@@ -111,6 +152,7 @@ const BorrowEquipment = () => {
   useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'user_credit_updated' || e.key === STORAGE_KEYS.USER) {
+        // console.log('💾 Storage changed - refreshing credit');
         refreshUserCredit();
       }
     };
@@ -119,13 +161,21 @@ const BorrowEquipment = () => {
     
     // Custom event for same-tab updates
     const handleCustomEvent = () => {
+      // console.log('📢 Custom event received - refreshing credit');
       refreshUserCredit();
     };
     window.addEventListener('userCreditUpdated', handleCustomEvent);
 
+    // Auto-refresh เครดิตทุก 5 วินาที (ลดเหลือ 5 วินาทีเพื่อให้เร็วขึ้น)
+    const intervalId = setInterval(() => {
+      // console.log('⏱️ Auto-refresh credit (5s interval)');
+      refreshUserCredit();
+    }, 5000);
+
     return () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('userCreditUpdated', handleCustomEvent);
+      clearInterval(intervalId);
     };
   }, []);
 
@@ -139,6 +189,37 @@ const BorrowEquipment = () => {
       window.history.replaceState({}, document.title);
     }
   }, [location.state, equipment]);
+
+  // ป้องกัน body scroll เมื่อเปิด modal
+  useEffect(() => {
+    if (showItemsModal) {
+      // บันทึก scroll position ปัจจุบัน
+      const scrollY = window.scrollY;
+      // ป้องกัน body scroll
+      document.body.style.overflow = 'hidden';
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.width = '100%';
+    } else {
+      // คืนค่า body scroll
+      const scrollY = document.body.style.top;
+      document.body.style.overflow = '';
+      document.body.style.position = '';
+      document.body.style.top = '';
+      document.body.style.width = '';
+      // คืนค่า scroll position
+      if (scrollY) {
+        window.scrollTo(0, parseInt(scrollY || '0') * -1);
+      }
+    }
+    return () => {
+      // Cleanup เมื่อ component unmount
+      document.body.style.overflow = '';
+      document.body.style.position = '';
+      document.body.style.top = '';
+      document.body.style.width = '';
+    };
+  }, [showItemsModal]);
 
   const fetchLoanableEquipment = async () => {
     try {
@@ -217,17 +298,14 @@ const BorrowEquipment = () => {
         item.model?.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesType = typeFilter === 'all' || item.type_id?.toString() === typeFilter;
-      
-      const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
 
       const equipmentType = equipmentTypes.find(type => type.type_id === item.type_id);
       const isLoanType = equipmentType?.usage_type === 'Loan';
       
-      // ตรวจสอบว่ามีจำนวนพร้อมให้ยืม (นับจาก equipment_items)
-      // ไม่เช็ค status ของอุปกรณ์โดยรวม แต่ให้เช็คว่ามี items พร้อมใช้งานหรือไม่
-      const isAvailable = (item.quantity_available || 0) > 0;
+      // แสดงเฉพาะอุปกรณ์ที่มีชิ้นพร้อมให้ยืม (quantity_available > 0)
+      const hasAvailableItems = (item.quantity_available || 0) > 0;
 
-      return matchesSearch && matchesType && matchesStatus && isLoanType && isAvailable;
+      return matchesSearch && matchesType && isLoanType && hasAvailableItems;
     });
 
     // Sort
@@ -259,9 +337,8 @@ const BorrowEquipment = () => {
       
       const response = await equipmentItemAPI.getItemsByEquipmentId(equipment.equipment_id);
       
-      // กรองเฉพาะ items ที่ Available
-      const availableItems = (response.data || [])
-        .filter(item => item.status === 'Available')
+      // แสดงทุก items พร้อมสถานะของแต่ละชิ้น
+      const allItems = (response.data || [])
         .map(item => ({
           ...item,
           equipment_name: equipment.equipment_name,
@@ -269,7 +346,7 @@ const BorrowEquipment = () => {
           equipment_credit: equipment.credit
         }));
       
-      setEquipmentItems(availableItems);
+      setEquipmentItems(allItems);
     } catch (error) {
       console.error('Error fetching equipment items:', error);
       toast.error('ไม่สามารถโหลดรายการอุปกรณ์ได้');
@@ -292,13 +369,20 @@ const BorrowEquipment = () => {
     setSelectedItems([...selectedItems, item]);
     toast.success(`เพิ่ม ${item.equipment_name} #${item.serial_number} ลงรถเข็นแล้ว`);
     
-    // Scroll ไปที่ตะกร้าสินค้า
+    // ปิด modal ก่อน แล้วค่อย scroll ไปที่รายการที่เลือก
     setTimeout(() => {
-      const element = document.getElementById('shopping-cart-section');
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
+      setShowItemsModal(false);
+      setSelectedEquipmentForItems(null);
+      setEquipmentItems([]);
+      
+      // รอให้ modal ปิดเสร็จแล้วค่อย scroll
+      setTimeout(() => {
+        const element = document.getElementById('shopping-cart-section');
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 100);
+    }, 150);
   };
 
   // ลบ item จากรถเข็น
@@ -328,12 +412,12 @@ const BorrowEquipment = () => {
       toast.error('วัตถุประสงค์ต้องไม่เกิน 500 ตัวอักษร');
       return;
     }
-
-
-    if (!requestDetails.expected_return_date) {
-      toast.error('กรุณาเลือกวันที่คาดว่าจะคืน');
+    
+    if (!/^[ก-๙\s]+$/.test(requestDetails.purpose.trim())) {
+      toast.error('วัตถุประสงค์ต้องเป็นภาษาไทยเท่านั้น ห้ามมีอักขระพิเศษ');
       return;
     }
+
 
     // ตรวจสอบวัน-เวลาคืนต้องมากกว่าวัน-เวลายืม (ปัจจุบัน)
     const now = new Date();
@@ -343,16 +427,31 @@ const BorrowEquipment = () => {
       return;
     }
 
-    // ตรวจสอบจำนวนวันยืมไม่เกินที่กำหนด
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const returnDate = new Date(requestDetails.expected_return_date);
-    returnDate.setHours(0, 0, 0, 0);
-    const diffTime = Math.abs(returnDate - today);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    if (diffDays > maxBorrowDays) {
-      toast.error(`สามารถยืมได้สูงสุด ${maxBorrowDays} วันเท่านั้น`);
-      return;
+    // ตรวจสอบระยะเวลายืมไม่เกินที่กำหนด (ชั่วโมงหรือวัน)
+    const diffMs = returnDateTime - now;
+    const diffHours = diffMs / (1000 * 60 * 60);
+    
+    if (penaltyType === 'day') {
+      // ถ้าเป็นรายวัน ตรวจสอบเป็นวัน
+      const diffDays = Math.ceil(diffHours / 24);
+      if (diffDays > maxBorrowDays) {
+        toast.error(`สามารถยืมได้สูงสุด ${maxBorrowDays} วันเท่านั้น`);
+        return;
+      }
+    } else {
+      // ถ้าเป็นรายชั่วโมง ตรวจสอบเป็นชั่วโมง (เข้มงวด)
+      if (diffHours > maxBorrowDays) {
+        const maxReturnTime = new Date(now.getTime() + (maxBorrowDays * 60 * 60 * 1000));
+        const maxReturnTimeStr = maxReturnTime.toLocaleString('th-TH', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        toast.error(`สามารถยืมได้สูงสุด ${maxBorrowDays} ชั่วโมงเท่านั้น (คืนภายใน ${maxReturnTimeStr} น.)`);
+        return;
+      }
     }
 
     if (!requestDetails.location || requestDetails.location.trim() === '') {
@@ -362,6 +461,11 @@ const BorrowEquipment = () => {
 
     if (requestDetails.location.length > 255) {
       toast.error('สถานที่ใช้งานต้องไม่เกิน 255 ตัวอักษร');
+      return;
+    }
+    
+    if (!/^[ก-๙a-zA-Z0-9\s\-/()]+$/.test(requestDetails.location.trim())) {
+      toast.error('สถานที่ใช้งานมีอักขระที่ไม่ถูกต้อง');
       return;
     }
 
@@ -409,7 +513,11 @@ const BorrowEquipment = () => {
       setSelectedItems([]);
       setRequestDetails({
         purpose: '',
-        expected_return_date: '',
+        expected_return_date: (() => {
+          const date = new Date();
+          // เริ่มต้นที่วันนี้ (ผู้ใช้สามารถเลือกเพิ่มได้ตาม max_borrow_days)
+          return date.toISOString().split('T')[0];
+        })(),
         expected_return_time: '17:00',
         location: ''
       });
@@ -429,8 +537,10 @@ const BorrowEquipment = () => {
   const translateStatus = (status) => {
     const statusMap = {
       'Available': { text: 'พร้อมใช้งาน', color: 'green', icon: FiCheckCircle },
+      'Borrowed': { text: 'ถูกยืม', color: 'yellow', icon: FiClock },
       'Reserved': { text: 'ถูกจอง', color: 'yellow', icon: FiClock },
-      'Repairing': { text: 'ซ่อมบำรุง', color: 'blue', icon: FiAlertCircle },
+      'Maintenance': { text: 'อยู่ระหว่างซ่อมบำรุง', color: 'blue', icon: FiAlertCircle },
+      'Repairing': { text: 'อยู่ระหว่างซ่อมบำรุง', color: 'blue', icon: FiAlertCircle },
       'Damaged': { text: 'ชำรุด', color: 'red', icon: FiXCircle },
       'Lost': { text: 'สูญหาย', color: 'gray', icon: FiXCircle }
     };
@@ -444,47 +554,112 @@ const BorrowEquipment = () => {
   const currentEquipment = filteredEquipment.slice(startIndex, startIndex + itemsPerPage);
 
   return (
-    <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
+    <div className="bg-gray-50 min-h-screen p-3 xs:p-4 sm:p-5 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-4 xs:mb-5 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg xs:rounded-xl sm:rounded-2xl p-4 xs:p-5 sm:p-6 text-white shadow-xl">
+            {/* Mobile Layout (single scrollable row) */}
+            <div className="lg:hidden">
+              <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-2 -mx-2 px-2 sm:mx-0 sm:px-0">
+                <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/30">
+                    <FiRepeat className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-bold text-white drop-shadow-lg whitespace-nowrap">ยืม-คืนอุปกรณ์</h1>
+                    <p className="text-blue-100 font-medium text-sm sm:text-base whitespace-nowrap">เลือกอุปกรณ์รายชิ้นพร้อม Serial Number</p>
+                    <div className="flex items-center mt-1 gap-2 text-xs sm:text-sm">
+                      <span className="bg-white/20 px-2 sm:px-3 py-1 rounded-full border border-white/30 flex items-center whitespace-nowrap">
+                        <FiStar className="w-3 h-3 sm:w-4 sm:h-4 mr-1 text-yellow-300" />
+                        <span className="text-white font-semibold">สำหรับผู้ใช้งาน</span>
+                      </span>
+                      <span className="text-blue-100 font-medium whitespace-nowrap">
+                        พบ <span className="text-white font-bold">{filteredEquipment.length}</span> รายการ
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {/* Credit Card */}
+                {userData && (
+                  <div className="relative group flex-shrink-0" key={`credit-${userData.credit}-${Date.now()}`}>
+                    <div className="bg-gradient-to-r from-yellow-400 via-orange-400 to-pink-500 p-[2px] rounded-xl shadow-2xl hover:shadow-pink-500/50 transition-all duration-300 transform hover:scale-105">
+                      <div className="bg-gradient-to-r from-white/95 to-white/90 backdrop-blur-xl rounded-xl px-3 sm:px-5 py-2 sm:py-3">
+                        <div className="absolute top-1 right-2 w-10 h-10 bg-gradient-to-br from-yellow-300/20 to-orange-300/20 rounded-full blur-xl"></div>
+                        <div className="absolute bottom-1 left-2 w-6 h-6 bg-gradient-to-br from-pink-300/20 to-purple-300/20 rounded-full blur-lg"></div>
+                        <div className="relative flex items-center space-x-2">
+                          <div className="p-1.5 sm:p-2.5 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-lg shadow-lg flex-shrink-0">
+                            <FiCreditCard className="w-3 h-3 sm:w-4 sm:h-4 md:w-5 md:h-5 text-white" />
+                          </div>
+                          <div>
+                            <div className="text-[8px] sm:text-[10px] font-bold bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent uppercase tracking-wider">
+                              เครดิต
+                            </div>
+                            <div className="flex items-baseline space-x-0.5 sm:space-x-1">
+                              <span className={`text-lg sm:text-xl md:text-2xl font-black bg-gradient-to-r ${
+                                (userData?.credit || 0) < 0 
+                                  ? 'from-red-600 via-red-500 to-orange-500' 
+                                  : 'from-orange-600 via-pink-600 to-purple-600'
+                              } bg-clip-text text-transparent`}>
+                                {userData?.credit ?? 0}
+                              </span>
+                              <span className="text-xs font-semibold text-gray-500">คะแนน</span>
+                            </div>
+                          </div>
+                          <div className="flex flex-col space-y-1">
+                            <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-yellow-400 to-orange-500"></div>
+                            <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-orange-400 to-pink-500"></div>
+                            <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-pink-400 to-purple-500"></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <button
+                  onClick={() => {
+                    fetchLoanableEquipment();
+                    refreshUserCredit();
+                  }}
+                  className="bg-white/20 hover:bg-white/30 p-2 sm:p-3 rounded-xl transition-all duration-300 border border-white/30 flex-shrink-0"
+                  title="รีเฟรชข้อมูล"
+                >
+                  <FiRefreshCw className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                </button>
+              </div>
+            </div>
+
+            {/* Desktop Layout (original horizontal with credit on right) */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between gap-4">
               <div className="flex items-center space-x-4">
-                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
+                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30 flex-shrink-0">
                   <FiRepeat className="w-8 h-8 text-white" />
                 </div>
-                <div>
-                  <h1 className="text-3xl font-bold text-white drop-shadow-lg">ยืม-คืนอุปกรณ์</h1>
+                <div className="min-w-0">
+                  <h1 className="text-3xl font-bold text-white drop-shadow-lg truncate">ยืม-คืนอุปกรณ์</h1>
                   <p className="text-blue-100 mt-1 font-medium">เลือกอุปกรณ์รายชิ้นพร้อม Serial Number</p>
-                  <div className="flex items-center mt-2 space-x-4 text-sm">
-                    <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30">
-                      <FiStar className="inline w-4 h-4 mr-1 text-yellow-300" />
+                  <div className="flex items-center mt-2 space-x-4 text-sm flex-wrap gap-2">
+                    <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 flex items-center flex-shrink-0">
+                      <FiStar className="w-4 h-4 mr-1 text-yellow-300 flex-shrink-0" />
                       <span className="text-white font-semibold">สำหรับผู้ใช้งาน</span>
                     </span>
-                    <span className="text-blue-100 font-medium">
+                    <span className="text-blue-100 font-medium flex-shrink-0">
                       พบ <span className="text-white font-bold">{filteredEquipment.length}</span> รายการ
                     </span>
                   </div>
                 </div>
               </div>
-              <div className="flex items-center space-x-3 mt-4 lg:mt-0">
+              <div className="flex items-center gap-3">
                 {userData && (
-                  <div className="relative group">
-                    {/* Horizontal Credit Card Design */}
+                  <div className="relative group" key={`credit-${userData.credit}-${Date.now()}`}>
                     <div className="bg-gradient-to-r from-yellow-400 via-orange-400 to-pink-500 p-[2px] rounded-xl shadow-2xl hover:shadow-pink-500/50 transition-all duration-300 transform hover:scale-105">
                       <div className="bg-gradient-to-r from-white/95 to-white/90 backdrop-blur-xl rounded-xl px-5 py-3">
-                        {/* Decorative Elements */}
                         <div className="absolute top-1 right-2 w-10 h-10 bg-gradient-to-br from-yellow-300/20 to-orange-300/20 rounded-full blur-xl"></div>
                         <div className="absolute bottom-1 left-2 w-6 h-6 bg-gradient-to-br from-pink-300/20 to-purple-300/20 rounded-full blur-lg"></div>
-                        
                         <div className="relative flex items-center space-x-4">
-                          {/* Icon */}
                           <div className="p-2.5 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-lg shadow-lg flex-shrink-0">
                             <FiCreditCard className="w-5 h-5 text-white" />
                           </div>
-                          
-                          {/* Credit Info */}
                           <div className="flex items-center space-x-3">
                             <div>
                               <div className="text-[10px] font-bold bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent uppercase tracking-wider mb-0.5">
@@ -492,80 +667,43 @@ const BorrowEquipment = () => {
                               </div>
                               <div className="flex items-baseline space-x-1">
                                 <span className={`text-2xl font-black bg-gradient-to-r ${
-                                  (userData.credit || 0) < 0 
+                                  (userData?.credit || 0) < 0 
                                     ? 'from-red-600 via-red-500 to-orange-500' 
                                     : 'from-orange-600 via-pink-600 to-purple-600'
                                 } bg-clip-text text-transparent`}>
-                                  {userData.credit || 0}
+                                  {userData?.credit ?? 0}
                                 </span>
                                 <span className="text-xs font-semibold text-gray-500">คะแนน</span>
                               </div>
                             </div>
-
-                            {/* Decorative Dots */}
                             <div className="flex flex-col space-y-1 ml-2">
                               <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-yellow-400 to-orange-500"></div>
                               <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-orange-400 to-pink-500"></div>
                               <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-pink-400 to-purple-500"></div>
                             </div>
                           </div>
-
-                          {/* Shine Effect */}
-                          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent transform -skew-x-12 group-hover:translate-x-full transition-transform duration-1000"></div>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Hover Tooltip */}
-                    <div className="absolute top-full mt-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
-                      <div className="bg-gray-900 text-white text-xs rounded-lg px-3 py-2 whitespace-nowrap shadow-xl">
-                        <div className="flex items-center space-x-2">
-                          <FiStar className="w-3 h-3 text-yellow-400" />
-                          <span>เครดิตคงเหลือของคุณ</span>
-                        </div>
-                        <div className="absolute -top-1 left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45"></div>
                       </div>
                     </div>
                   </div>
                 )}
                 <button
-                  onClick={fetchLoanableEquipment}
-                  className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+                  onClick={() => {
+                    fetchLoanableEquipment();
+                    refreshUserCredit();
+                  }}
+                  className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30 flex-shrink-0"
+                  title="รีเฟรชข้อมูล"
                 >
                   <FiRefreshCw className="w-5 h-5 text-white" />
                 </button>
-                <button 
-                  onClick={() => setShowFilters(!showFilters)}
-                  className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
-                >
-                  <FiFilter className="w-5 h-5 text-white" />
-                </button>
-                <div className="flex bg-white/20 rounded-xl p-1 border border-white/30">
-                  <button
-                    onClick={() => setViewMode('grid')}
-                    className={`p-2 rounded-lg transition-all duration-300 ${
-                      viewMode === 'grid' ? 'bg-white/30 text-white' : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    <FiGrid className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setViewMode('list')}
-                    className={`p-2 rounded-lg transition-all duration-300 ${
-                      viewMode === 'list' ? 'bg-white/30 text-white' : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    <FiList className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Filters */}
-        {showFilters && (
-          <div className="mb-6 bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+        <div className="mb-6 bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
             <div className="bg-gray-50 px-6 py-4 border-b border-gray-100">
               <h3 className="text-lg font-semibold text-gray-800 flex items-center">
                 <FiFilter className="mr-2" />
@@ -605,18 +743,6 @@ const BorrowEquipment = () => {
                       ))}
                   </select>
                 </div>
-
-                {/* Status Filter */}
-                <div>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-300"
-                  >
-                    <option value="all">🔄 ทุกสถานะ</option>
-                    <option value="Available">✅ พร้อมใช้งาน</option>
-                  </select>
-                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -641,7 +767,7 @@ const BorrowEquipment = () => {
               </div>
             </div>
           </div>
-        )}
+
 
         {/* Equipment Display */}
         <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
@@ -673,24 +799,24 @@ const BorrowEquipment = () => {
             ) : (
               <>
                 {viewMode === 'grid' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3 md:gap-4 lg:gap-6 items-stretch">
                     {currentEquipment.map((item) => {
                       const statusInfo = translateStatus(item.status);
                       const StatusIcon = statusInfo.icon;
                       const equipmentType = equipmentTypes.find(type => type.type_id === item.type_id);
                       
                       return (
-                        <div key={item.equipment_id} className="bg-white border border-gray-200 rounded-xl p-6 hover:shadow-lg transition-all duration-300 cursor-pointer transform hover:-translate-y-1"
+                        <div key={item.equipment_id} className="bg-white border border-gray-200 rounded-lg p-1.5 sm:p-2 md:p-4 lg:p-6 hover:shadow-lg transition-all duration-300 cursor-pointer transform hover:-translate-y-1 flex flex-col h-full"
                              onClick={() => viewEquipmentItems(item)}>
                           {/* Image */}
-                          <div className="aspect-square mb-4 bg-gray-100 rounded-lg overflow-hidden">
+                          <div className="aspect-square mb-1 sm:mb-2 md:mb-3 bg-gray-100 rounded-lg overflow-hidden">
                             {item.image_path ? (
                               <img 
                                 src={`${API_URL}${item.image_path}`}
                                 alt={item.equipment_name}
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
-                                  e.target.src = 'https://via.placeholder.com/200?text=No+Image';
+                                  e.target.style.display = 'none';
                                 }}
                               />
                             ) : (
@@ -701,35 +827,63 @@ const BorrowEquipment = () => {
                           </div>
 
                           {/* Equipment Info */}
-                          <div className="space-y-3">
-                            <h3 className="font-semibold text-gray-900 text-lg truncate">{item.equipment_name}</h3>
-                            <p className="text-sm text-gray-600 truncate">รุ่น: {item.model}</p>
+                          <div className="space-y-0.5 sm:space-y-1 md:space-y-2 lg:space-y-3">
+                            <h3 className="font-semibold text-gray-900 text-[10px] sm:text-xs md:text-sm lg:text-base line-clamp-1 sm:line-clamp-2" title={item.equipment_name}>{item.equipment_name}</h3>
+                            <p className="text-[9px] sm:text-[10px] md:text-xs lg:text-sm text-gray-600 line-clamp-1 sm:line-clamp-2" title={`รุ่น: ${item.model}`}>รุ่น: {item.model}</p>
                             
                             {/* Type Badge */}
                             <div className="flex items-center">
-                              <FiTag className="w-4 h-4 text-gray-400 mr-1" />
-                              <span className="text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-800">
+                              <FiTag className="w-2.5 h-2.5 sm:w-3 sm:h-3 md:w-4 md:h-4 text-gray-400 mr-0.5" />
+                              <span className="text-[8px] sm:text-[9px] md:text-[10px] lg:text-xs px-1.5 sm:px-2 md:px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 truncate">
                                 {equipmentType?.type_name}
                               </span>
                             </div>
 
-                            {/* Status */}
-                            <div className="flex items-center justify-between">
+                            {/* Status with quantities */}
+                            <div className="space-y-0.5 sm:space-y-1 md:space-y-2">
                               <div className="flex items-center">
-                                <StatusIcon className={`w-4 h-4 mr-2 text-${statusInfo.color}-500`} />
-                                <span className={`text-sm font-medium text-${statusInfo.color}-600`}>
+                                <StatusIcon className={`w-2.5 h-2.5 sm:w-3 sm:h-3 md:w-4 md:h-4 mr-0.5 sm:mr-1 text-${statusInfo.color}-500`} />
+                                <span className={`text-[8px] sm:text-[9px] md:text-xs lg:text-sm font-medium text-${statusInfo.color}-600 truncate`}>
                                   {statusInfo.text}
                                 </span>
+                              </div>
+                              {/* Quantity breakdown */}
+                              <div className="flex flex-wrap gap-0.5 sm:gap-1 text-[7px] sm:text-[8px] md:text-[10px] lg:text-xs">
+                                {item.quantity_available > 0 && (
+                                  <span className="px-1 sm:px-1.5 md:px-2 py-0.5 bg-green-600 text-white rounded-full font-semibold whitespace-nowrap">
+                                    ✅ {item.quantity_available} {item.unit || 'ชิ้น'}
+                                  </span>
+                                )}
+                                {item.quantity_borrowed > 0 && (
+                                  <span className="px-1 sm:px-1.5 md:px-2 py-0.5 bg-orange-600 text-white rounded-full font-semibold whitespace-nowrap">
+                                    📦 {item.quantity_borrowed} {item.unit || 'ชิ้น'}
+                                  </span>
+                                )}
+                                {item.quantity_maintenance > 0 && (
+                                  <span className="px-1 sm:px-1.5 md:px-2 py-0.5 bg-blue-600 text-white rounded-full font-semibold whitespace-nowrap">
+                                    🔧 {item.quantity_maintenance} {item.unit || 'ชิ้น'}
+                                  </span>
+                                )}
+                                {item.quantity_damaged > 0 && (
+                                  <span className="px-1 sm:px-1.5 md:px-2 py-0.5 bg-red-600 text-white rounded-full font-semibold whitespace-nowrap">
+                                    ❌ {item.quantity_damaged} {item.unit || 'ชิ้น'}
+                                  </span>
+                                )}
+                                {item.quantity_lost > 0 && (
+                                  <span className="px-1 sm:px-1.5 md:px-2 py-0.5 bg-gray-700 text-white rounded-full font-semibold whitespace-nowrap">
+                                    🔍 {item.quantity_lost} {item.unit || 'ชิ้น'}
+                                  </span>
+                                )}
                               </div>
                             </div>
 
                             {/* Credit & Quantity */}
-                            <div className="flex justify-between text-sm text-gray-600">
-                              <span className="flex items-center">
-                                <FiCreditCard className="w-4 h-4 mr-1" />
+                            <div className="flex flex-col sm:flex-row justify-between gap-0.5 sm:gap-1 text-[8px] sm:text-[9px] md:text-xs lg:text-sm text-gray-600 mb-auto">
+                              <span className="flex items-center whitespace-nowrap">
+                                <FiCreditCard className="w-2.5 h-2.5 sm:w-3 sm:h-3 md:w-4 md:h-4 mr-0.5 flex-shrink-0" />
                                 <span className="font-medium text-indigo-600">{item.credit}</span>
                               </span>
-                              <span>จำนวน: <span className="font-medium">{item.quantity || 1}</span></span>
+                              <span className="truncate">จำนวน: <span className="font-medium">{item.quantity || 1}</span></span>
                             </div>
 
                             <button
@@ -737,9 +891,9 @@ const BorrowEquipment = () => {
                                 e.stopPropagation();
                                 viewEquipmentItems(item);
                               }}
-                              className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 transition-all duration-300 flex items-center justify-center mt-2"
+                              className="w-full bg-blue-600 text-white py-1.5 sm:py-2 md:py-2 px-2 sm:px-3 md:px-4 rounded-lg hover:bg-blue-700 transition-all duration-300 flex items-center justify-center mt-auto text-[10px] sm:text-[11px] md:text-xs lg:text-sm font-medium whitespace-nowrap"
                             >
-                              <FiEye className="w-4 h-4 mr-2" />
+                              <FiEye className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 mr-1 flex-shrink-0" />
                               เลือกรายการ
                             </button>
                           </div>
@@ -767,7 +921,7 @@ const BorrowEquipment = () => {
                                   alt={item.equipment_name}
                                   className="w-full h-full object-cover"
                                   onError={(e) => {
-                                    e.target.src = 'https://via.placeholder.com/96?text=No+Image';
+                                    e.target.style.display = 'none';
                                   }}
                                 />
                               ) : (
@@ -791,11 +945,41 @@ const BorrowEquipment = () => {
                                 </span>
                               </div>
 
-                              <div className="flex items-center">
-                                <StatusIcon className={`w-4 h-4 mr-2 text-${statusInfo.color}-500`} />
-                                <span className={`text-sm font-medium text-${statusInfo.color}-600`}>
-                                  {statusInfo.text}
-                                </span>
+                              <div className="space-y-1">
+                                <div className="flex items-center">
+                                  <StatusIcon className={`w-4 h-4 mr-2 text-${statusInfo.color}-500`} />
+                                  <span className={`text-sm font-medium text-${statusInfo.color}-600`}>
+                                    {statusInfo.text}
+                                  </span>
+                                </div>
+                                {/* Quantity breakdown */}
+                                <div className="flex flex-wrap gap-1 text-xs">
+                                  {item.quantity_available > 0 && (
+                                    <span className="px-1.5 py-0.5 bg-green-600 text-white rounded font-semibold">
+                                      ✅ {item.quantity_available} {item.unit || 'ชิ้น'}
+                                    </span>
+                                  )}
+                                  {item.quantity_borrowed > 0 && (
+                                    <span className="px-1.5 py-0.5 bg-orange-600 text-white rounded font-semibold">
+                                      📦 {item.quantity_borrowed} {item.unit || 'ชิ้น'}
+                                    </span>
+                                  )}
+                                  {item.quantity_maintenance > 0 && (
+                                    <span className="px-1.5 py-0.5 bg-blue-600 text-white rounded font-semibold">
+                                      🔧 {item.quantity_maintenance} {item.unit || 'ชิ้น'}
+                                    </span>
+                                  )}
+                                  {item.quantity_damaged > 0 && (
+                                    <span className="px-1.5 py-0.5 bg-red-600 text-white rounded font-semibold">
+                                      ❌ {item.quantity_damaged} {item.unit || 'ชิ้น'}
+                                    </span>
+                                  )}
+                                  {item.quantity_lost > 0 && (
+                                    <span className="px-1.5 py-0.5 bg-gray-700 text-white rounded font-semibold">
+                                      🔍 {item.quantity_lost} {item.unit || 'ชิ้น'}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="flex items-center justify-between">
@@ -804,7 +988,6 @@ const BorrowEquipment = () => {
                                     <FiCreditCard className="w-4 h-4 mr-1" />
                                     <span className="font-medium text-indigo-600">{item.credit}</span>
                                   </span>
-                                  <span>จำนวน: <span className="font-medium">{item.quantity || 1}</span></span>
                                 </div>
                                 <button 
                                   onClick={(e) => {
@@ -854,65 +1037,66 @@ const BorrowEquipment = () => {
         {/* Shopping Cart & Requests - Sidebar */}
         <div id="shopping-cart-section" className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Shopping Cart */}
-          <div className="bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
-            <div className="bg-gradient-to-r from-green-600 via-emerald-600 to-green-600 px-5 py-4 text-white">
-              <h3 className="text-lg font-black flex items-center">
-                <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg mr-3">
-                  <FiPackage className="w-5 h-5" />
+          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+            <div className="bg-gradient-to-r from-green-600 via-emerald-600 to-green-600 px-3 sm:px-5 py-3 sm:py-4 text-white">
+              <h3 className="text-base sm:text-lg font-black flex items-center">
+                <div className="p-1.5 sm:p-2 bg-white/20 backdrop-blur-sm rounded-lg mr-2 sm:mr-3">
+                  <FiPackage className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <span>รายการที่เลือก</span>
-                <span className="ml-2 px-3 py-1 bg-white/30 backdrop-blur-sm rounded-full text-sm font-black">
+                <span className="text-sm sm:text-base">รายการที่เลือก</span>
+                <span className="ml-2 px-2 sm:px-3 py-0.5 sm:py-1 bg-white/30 backdrop-blur-sm rounded-full text-xs sm:text-sm font-black">
                   {selectedItems.length}
                 </span>
               </h3>
             </div>
-            <div className="p-5 max-h-96 overflow-y-auto">
+            <div className="p-3 sm:p-5 max-h-96 overflow-y-auto">
               {selectedItems.length === 0 ? (
-                <div className="text-center py-8">
-                  <div className="p-4 bg-gray-100 rounded-full w-20 h-20 mx-auto mb-3 flex items-center justify-center">
-                    <FiPackage className="w-10 h-10 text-gray-400" />
+                <div className="text-center py-6 sm:py-8">
+                  <div className="p-3 sm:p-4 bg-gray-100 rounded-full w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-3 flex items-center justify-center">
+                    <FiPackage className="w-8 h-8 sm:w-10 sm:h-10 text-gray-400" />
                   </div>
-                  <p className="text-sm font-semibold text-gray-600">ยังไม่มีรายการที่เลือก</p>
-                  <p className="text-xs text-gray-500 mt-1">เลือกอุปกรณ์ที่ต้องการยืม</p>
+                  <p className="text-xs sm:text-sm font-semibold text-gray-600">ยังไม่มีรายการที่เลือก</p>
+                  <p className="text-[10px] sm:text-xs text-gray-500 mt-1">เลือกอุปกรณ์ที่ต้องการยืม</p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2 sm:space-y-3">
                   {selectedItems.map((item) => (
-                    <div key={item.item_id} className="border-2 border-gray-200 rounded-xl p-4 hover:border-green-400 hover:shadow-md transition-all duration-200 bg-gradient-to-br from-white to-green-50/30">
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-gray-900 text-sm mb-1 truncate">{item.equipment_name}</h4>
-                          <div className="flex items-center space-x-2 text-xs flex-wrap">
-                            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-2.5 py-1 rounded-lg font-bold">
+                    <div key={item.item_id} className="border-2 border-gray-200 rounded-lg sm:rounded-xl p-2.5 sm:p-4 hover:border-green-400 hover:shadow-md transition-all duration-200 bg-gradient-to-br from-white to-green-50/30">
+                      <div className="flex items-start justify-between mb-1.5 sm:mb-2">
+                        <div className="flex-1 min-w-0 pr-1">
+                          <h4 className="font-bold text-gray-900 text-xs sm:text-sm mb-1 line-clamp-1">{item.equipment_name}</h4>
+                          <div className="flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs flex-wrap">
+                            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded text-[10px] sm:text-xs font-bold whitespace-nowrap">
                               #{item.serial_number}
                             </span>
-                            <span className="text-gray-600 font-medium truncate">{item.equipment_model}</span>
+                            <span className="text-gray-600 font-medium truncate text-[10px] sm:text-xs">{item.equipment_model}</span>
                           </div>
                           {item.location && (
-                            <p className="text-xs text-gray-500 mt-1 flex items-center">
-                              <FiMapPin className="mr-1 w-3 h-3" /> {item.location}
+                            <p className="text-[10px] sm:text-xs text-gray-500 mt-1 flex items-center line-clamp-1">
+                              <FiMapPin className="mr-1 w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" /> 
+                              <span className="truncate">{item.location}</span>
                             </p>
                           )}
                         </div>
                         <button
                           onClick={() => removeItemFromCart(item.item_id)}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg ml-2 flex-shrink-0 transition-all"
+                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1.5 sm:p-2 rounded-lg flex-shrink-0 transition-all"
                         >
-                          <FiTrash2 className="w-4 h-4" />
+                          <FiTrash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </button>
                       </div>
-                      <div className="text-right">
-                        <span className="inline-flex items-center bg-gradient-to-r from-green-100 to-emerald-100 text-green-700 px-3 py-1 rounded-lg text-xs font-black">
-                          <FiCreditCard className="w-3 h-3 mr-1" />
+                      <div className="text-right mt-1.5 sm:mt-2">
+                        <span className="inline-flex items-center bg-gradient-to-r from-green-100 to-emerald-100 text-green-700 px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-black">
+                          <FiCreditCard className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-1" />
                           {item.equipment_credit} เครดิต
                         </span>
                       </div>
                     </div>
                   ))}
-                  <div className="border-t-2 border-gray-200 pt-4 mt-4">
-                    <div className="flex justify-between items-center bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-3 rounded-xl">
-                      <span className="text-base font-black text-gray-700">รวมทั้งหมด:</span>
-                      <span className="text-2xl font-black text-transparent bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text">
+                  <div className="border-t-2 border-gray-200 pt-3 sm:pt-4 mt-3 sm:mt-4">
+                    <div className="flex justify-between items-center bg-gradient-to-r from-green-50 to-emerald-50 px-3 sm:px-4 py-2 sm:py-3 rounded-lg sm:rounded-xl">
+                      <span className="text-sm sm:text-base font-black text-gray-700">รวมทั้งหมด:</span>
+                      <span className="text-lg sm:text-2xl font-black text-transparent bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text">
                         {getTotalCredit()} เครดิต
                       </span>
                     </div>
@@ -943,50 +1127,62 @@ const BorrowEquipment = () => {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    {/* แสดงวันและเวลายืมแบบบรรทัดเดียว เหมือนในรูป */}
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                    {/* แสดงวันและเวลายืม */}
                     <div className="col-span-2 mb-2">
-                      <div className="flex items-center text-sm text-purple-700">
-                        <FiClock className="mr-2 text-purple-400" />
-                        <span className="font-bold">วันเวลายืม:</span>
-                        <span className="ml-2 font-semibold text-gray-800">
-                          {new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}
-                        </span>
-                        <span className="mx-1">เวลา</span>
-                        <span className="font-semibold text-gray-800">
-                          {('0' + new Date().getHours()).slice(-2)}:{('0' + new Date().getMinutes()).slice(-2)} น.
-                        </span>
+                      <div className="flex items-center text-[10px] sm:text-sm text-purple-700">
+                        <FiClock className="mr-1 sm:mr-2 text-purple-400 w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <span className="font-bold">วันเวลายืม: </span>
+                          <span className="font-semibold text-gray-800">
+                            {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })} เวลา {('0' + new Date().getHours()).slice(-2)}:{('0' + new Date().getMinutes()).slice(-2)} น.
+                          </span>
+                        </div>
                       </div>
                     </div>
                     <div className="col-span-2">
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                      <label className="block text-[10px] sm:text-xs font-medium text-gray-700 mb-1">
                         วันที่คืน <span className="text-red-500">*</span>
-                        <span className="text-gray-500 text-xs ml-1">(สูงสุด {maxBorrowDays} วัน)</span>
+                        <span className="text-gray-500 text-[9px] sm:text-xs ml-1">
+                          (สูงสุด {maxBorrowDays} {penaltyType === 'day' ? 'วัน' : 'ชั่วโมง'})
+                        </span>
                       </label>
-                      <div className="flex gap-2">
-                        <div className="relative w-1/2">
-                          <FiCalendar className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-3.5 h-3.5" />
+                      <div className="bg-white border-2 border-blue-300 rounded-lg px-2 sm:px-4 py-1.5 sm:py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-200 transition-all">
+                        <div className="flex items-center gap-1 sm:gap-2">
+                          <FiCalendar className="text-blue-600 w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
                           <input
                             type="date"
                             value={requestDetails.expected_return_date}
                             onChange={(e) => setRequestDetails({...requestDetails, expected_return_date: e.target.value})}
-                            min={getTodayString()}
+                            min={new Date().toISOString().split('T')[0]}
                             max={(() => {
-                              const today = new Date();
-                              today.setDate(today.getDate() + maxBorrowDays);
-                              return today.toISOString().split('T')[0];
+                              const maxDate = new Date();
+                              if (penaltyType === 'day') {
+                                maxDate.setDate(maxDate.getDate() + maxBorrowDays);
+                              } else {
+                                maxDate.setHours(maxDate.getHours() + maxBorrowDays);
+                              }
+                              return maxDate.toISOString().split('T')[0];
                             })()}
-                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            className="flex-1 bg-transparent border-0 p-0 text-[11px] sm:text-base font-semibold text-blue-800 focus:outline-none focus:ring-0 cursor-pointer"
                             required
                           />
                         </div>
-                        <div className="relative w-1/2">
-                          <FiClock className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-3.5 h-3.5" />
+                      </div>
+                    </div>
+
+                    <div className="col-span-2">
+                      <label className="block text-[10px] sm:text-xs font-medium text-gray-700 mb-1">
+                        เวลาที่คืน <span className="text-red-500">*</span>
+                      </label>
+                      <div className="bg-blue-50 border border-blue-300 rounded-lg px-2 sm:px-4 py-1.5 sm:py-2.5">
+                        <div className="flex items-center gap-1 sm:gap-2">
+                          <FiClock className="text-blue-600 w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
                           <input
                             type="time"
                             value={requestDetails.expected_return_time}
                             onChange={(e) => setRequestDetails({...requestDetails, expected_return_time: e.target.value})}
-                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            className="flex-1 bg-transparent border-0 p-0 text-[11px] sm:text-base font-semibold text-blue-800 focus:outline-none focus:ring-0"
                             step="60"
                             required
                           />
@@ -996,38 +1192,104 @@ const BorrowEquipment = () => {
                   </div>
 
                   {/* แสดงสรุปเวลา */}
-                  {/* เงื่อนไขใหม่: แสดงเฉพาะเมื่อ user เลือกวัน หรือ เลือกเวลา(ที่ไม่ใช่ default) */}
-                  {(
-                    (requestDetails.expected_return_date && requestDetails.expected_return_time) ||
-                    (!requestDetails.expected_return_date && requestDetails.expected_return_time && requestDetails.expected_return_time !== '17:00')
-                  ) && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                      <div className="flex items-center text-sm">
-                        <FiClock className="text-blue-600 mr-2" />
-                        <span className="text-gray-700">
-                          {requestDetails.expected_return_date
-                            ? (<>
-                                ต้องคืนภายใน: <strong className="text-blue-700">
-                                  {new Date(`${requestDetails.expected_return_date}T${requestDetails.expected_return_time || '17:00'}`).toLocaleString('th-TH', {
-                                    year: 'numeric',
-                                    month: 'long',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                  })} น.
-                                </strong>
-                              </>)
-                            : (<>
-                                <span className="text-orange-700 font-semibold">คุณเลือกเปลี่ยนเวลาเป็น {requestDetails.expected_return_time} น.</span>
-                                <span className="text-gray-500 ml-2">(วันคืนเป็นวันเดิมตามฟอร์ม)</span>
-                              </>)}
-                        </span>
+                  {selectedItems.length > 0 && (() => {
+                    const now = new Date();
+                    const maxReturnTime = new Date();
+                    if (penaltyType === 'day') {
+                      maxReturnTime.setDate(maxReturnTime.getDate() + maxBorrowDays);
+                    } else {
+                      maxReturnTime.setHours(maxReturnTime.getHours() + maxBorrowDays);
+                    }
+                    const selectedReturnTime = new Date(`${requestDetails.expected_return_date}T${requestDetails.expected_return_time}`);
+                    const diffMs = selectedReturnTime - now;
+                    const diffHours = diffMs / (1000 * 60 * 60);
+                    
+                    // ตรวจสอบว่าเวลาคืนมากกว่าเวลายืมหรือไม่
+                    const isValidTime = diffHours > 0;
+                    
+                    const isWithinLimit = isValidTime && (penaltyType === 'day' 
+                      ? Math.ceil(diffHours / 24) <= maxBorrowDays
+                      : diffHours <= maxBorrowDays);
+                    
+                    // ถ้าเวลาไม่ถูกต้อง แสดงข้อความเตือน
+                    if (!isValidTime) {
+                      return (
+                        <div className="bg-orange-50 border-2 border-orange-300 rounded-lg px-2 sm:px-4 py-2 sm:py-3">
+                          <div className="flex items-start gap-2">
+                            <FiAlertCircle className="text-orange-600 w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-orange-800 font-bold text-xs sm:text-sm leading-tight">
+                                ⚠️ เวลาคืนไม่ถูกต้อง
+                              </div>
+                              <div className="text-orange-700 text-[10px] sm:text-xs mt-1 leading-tight">
+                                วันและเวลาที่คืนต้องมากกว่าเวลาปัจจุบัน ({now.toLocaleString('th-TH', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })} น.)
+                              </div>
+                              {penaltyType === 'hour' && (
+                                <div className="text-orange-600 text-[10px] sm:text-xs mt-1.5 leading-tight bg-orange-100 px-2 py-1 rounded">
+                                  � ค่าปรับ: <strong>{penaltyCredit} เครดิต/ชม.</strong> ที่เกิน
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+                    
+                    return (
+                      <div className={`border-2 rounded-lg px-2 sm:px-4 py-1.5 sm:py-2.5 ${
+                        isWithinLimit 
+                          ? 'bg-blue-50 border-blue-300' 
+                          : 'bg-red-50 border-red-300'
+                      }`}>
+                        <div className="flex items-center gap-1 sm:gap-2">
+                          <FiClock className={`flex-shrink-0 w-3 h-3 sm:w-4 sm:h-4 ${
+                            isWithinLimit ? 'text-blue-600' : 'text-red-600'
+                          }`} />
+                          <div className="flex-1 min-w-0">
+                            <div className={`font-semibold text-[11px] sm:text-base leading-tight ${
+                              isWithinLimit ? 'text-blue-800' : 'text-red-800'
+                            }`}>
+                              ต้องคืน: {new Date(`${requestDetails.expected_return_date}T${requestDetails.expected_return_time}`).toLocaleDateString('th-TH', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: '2-digit'
+                              })} {requestDetails.expected_return_time} น.
+                            </div>
+                            {penaltyType === 'hour' && (
+                              <div className={`text-[9px] sm:text-xs mt-0.5 leading-tight ${
+                                isWithinLimit ? 'text-gray-600' : 'text-red-600 font-medium'
+                              }`}>
+                                {isWithinLimit 
+                                  ? `⏱️ ยืม ${diffHours.toFixed(1)} ชม. (สูงสุด ${maxBorrowDays} ชม.)`
+                                  : `⚠️ เกินกำหนด! สามารถยืมได้สูงสุด ${maxBorrowDays} ชั่วโมงเท่านั้น`
+                                }
+                              </div>
+                            )}
+                            {penaltyType === 'hour' && isWithinLimit && (
+                              <div className="text-[9px] sm:text-xs text-orange-600 font-medium mt-1 leading-tight bg-orange-50 px-2 py-1 rounded border border-orange-200">
+                                💰 ถ้าคืนช้า: โดนหัก <strong>{penaltyCredit} เครดิต/ชม.</strong> ที่เกิน
+                              </div>
+                            )}
+                            {penaltyType === 'day' && (
+                              <div className="text-[9px] sm:text-xs mt-0.5 leading-tight">
+                                <div className="text-gray-600">
+                                  💡 ค่าปรับคิดแบบ Hybrid (วัน + ชม.)
+                                </div>
+                                <div className="text-orange-600 font-medium mt-1 bg-orange-50 px-2 py-1 rounded border border-orange-200">
+                                  💰 ถ้าคืนช้า: โดนหัก <strong>{penaltyCredit * 24} เครดิต/วัน</strong> + <strong>{penaltyCredit} เครดิต/ชม.</strong> ที่เกิน
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-1 text-xs text-gray-500">
-                        💡 ค่าปรับคิดเป็นชั่วโมง (หากคืนล่าช้า)
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">
@@ -1040,10 +1302,17 @@ const BorrowEquipment = () => {
                       required
                     >
                       <option value="">เลือกสถานที่</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 1">ใช้ภายในอาคารห้องสมุด - ชั้น 1</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 2">ใช้ภายในอาคารห้องสมุด - ชั้น 2</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 3">ใช้ภายในอาคารห้องสมุด - ชั้น 3</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 4">ใช้ภายในอาคารห้องสมุด - ชั้น 4</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 5">ใช้ภายในอาคารห้องสมุด - ชั้น 5</option>
+                      <option value="ใช้ภายในอาคารห้องสมุด - ชั้น 6">ใช้ภายในอาคารห้องสมุด - ชั้น 6</option>
                       <option value="ห้องประชุม">ห้องประชุม</option>
                       <option value="ห้องเรียน">ห้องเรียน</option>
                       <option value="ห้อง Lab">ห้อง Lab</option>
-                      <option value="นอกสถานที่">นอกสถานที่</option>
+                      <option value="ห้องปฏิบัติการคอมพิวเตอร์">ห้องปฏิบัติการคอมพิวเตอร์</option>
+                      <option value="นอกสถานที่">นอกสถานที่/อื่นๆ</option>
                     </select>
                     {requestDetails.location === 'นอกสถานที่' && (
                       <input
@@ -1051,7 +1320,7 @@ const BorrowEquipment = () => {
                         value={requestDetails.custom_location || ''}
                         onChange={e => setRequestDetails({ ...requestDetails, custom_location: e.target.value })}
                         className="mt-2 w-full p-2 text-sm border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        placeholder="กรุณาระบุสถานที่นอกสถานที่"
+                        placeholder="กรุณาระบุสถานที่นอกสถานที่/อื่นๆ (เช่น คณะวิศวกรรมศาสตร์, หอพัก, สนามหน้ามหาวิทยาลัย)"
                         required
                       />
                     )}
@@ -1170,16 +1439,26 @@ const BorrowEquipment = () => {
 
         {/* Equipment Items Modal */}
         {showItemsModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <FiPackage className="w-5 h-5 text-white" />
-                <div>
-                  <h3 className="text-base font-bold text-white">
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4"
+          onClick={(e) => {
+            // ปิด modal เมื่อคลิกที่ backdrop
+            if (e.target === e.currentTarget) {
+              setShowItemsModal(false);
+              setSelectedEquipmentForItems(null);
+              setEquipmentItems([]);
+            }
+          }}
+        >
+          <div className="bg-white rounded-xl sm:rounded-xl shadow-2xl w-full max-w-full sm:max-w-4xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden">
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between">
+              <div className="flex items-center space-x-2 flex-1 min-w-0">
+                <FiPackage className="w-4 h-4 sm:w-5 sm:h-5 text-white flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
                     {selectedEquipmentForItems?.equipment_name}
                   </h3>
-                  <p className="text-blue-100 text-xs">
+                  <p className="text-blue-100 text-xs truncate">
                     รุ่น: {selectedEquipmentForItems?.model} | {selectedEquipmentForItems?.credit} เครดิต/ชิ้น
                   </p>
                 </div>
@@ -1205,13 +1484,13 @@ const BorrowEquipment = () => {
               ) : equipmentItems.length === 0 ? (
                 <div className="py-12 text-center">
                   <FiAlertCircle className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-500 text-lg">ไม่มีอุปกรณ์ที่พร้อมให้ยืม</p>
+                  <p className="text-gray-500 text-lg">ไม่มีรายการอุปกรณ์</p>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between mb-4">
                     <p className="text-gray-600">
-                      พบ <span className="font-semibold text-blue-600">{equipmentItems.length}</span> รายการที่พร้อมให้ยืม
+                      พบ <span className="font-semibold text-green-600">{equipmentItems.filter(i => i.status === 'Available').length}</span> รายการที่พร้อมให้ยืม / <span className="font-semibold text-gray-600">{equipmentItems.length}</span> รายการทั้งหมด
                     </p>
                   </div>
 
@@ -1219,12 +1498,25 @@ const BorrowEquipment = () => {
                     const isSelected = selectedItems.some(selected => selected.item_id === item.item_id);
                     const statusInfo = translateStatus(item.status);
                     
+                    // ตรวจสอบว่าอุปกรณ์ชิ้นนี้มีรายการรออนุมัติอยู่หรือไม่ (ตรวจสอบเป็นรายชิ้น)
+                    const hasPendingRequest = borrowRequests.some(request => {
+                      if (request.status !== 'Pending') return false;
+                      // ตรวจสอบว่า item_id นี้อยู่ใน borrowed_items ของ request นี้หรือไม่
+                      return request.borrowed_items && request.borrowed_items.some(
+                        borrowedItem => borrowedItem.item_id === item.item_id
+                      );
+                    });
+                    
+                    const isAvailable = item.status === 'Available' && !hasPendingRequest;
+                    
                     return (
                       <div
                         key={item.item_id}
                         className={`border rounded-lg p-3 transition-all ${
                           isSelected 
                             ? 'border-green-500 bg-green-50' 
+                            : !isAvailable
+                            ? 'border-gray-300 bg-gray-50 opacity-70'
                             : 'border-gray-200 hover:border-blue-300'
                         }`}
                       >
@@ -1235,12 +1527,29 @@ const BorrowEquipment = () => {
                                 <FiHash className="w-3 h-3 mr-0.5" />
                                 {item.serial_number || item.item_id}
                               </span>
-                              <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded text-xs font-medium">
+                              <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                item.status === 'Available' ? 'bg-green-100 text-green-700' :
+                                item.status === 'Borrowed' ? 'bg-yellow-100 text-yellow-700' :
+                                item.status === 'Maintenance' || item.status === 'Repairing' ? 'bg-blue-100 text-blue-700' :
+                                item.status === 'Damaged' ? 'bg-red-100 text-red-700' :
+                                item.status === 'Lost' ? 'bg-gray-100 text-gray-700' :
+                                'bg-gray-100 text-gray-700'
+                              }`}>
                                 {statusInfo.text}
                               </span>
                               {isSelected && (
                                 <span className="bg-green-500 text-white px-2 py-0.5 rounded text-xs font-medium">
                                   ✓ เลือกแล้ว
+                                </span>
+                              )}
+                              {hasPendingRequest && !isSelected && (
+                                <span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded text-xs font-medium">
+                                  🕒 มีรายการรออนุมัติ
+                                </span>
+                              )}
+                              {!isAvailable && !hasPendingRequest && !isSelected && (
+                                <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-xs font-medium">
+                                  ไม่สามารถเลือกได้
                                 </span>
                               )}
                             </div>
@@ -1279,14 +1588,16 @@ const BorrowEquipment = () => {
                           <div className="ml-2 flex-shrink-0">
                             <button
                               onClick={() => addItemToCart(item)}
-                              disabled={isSelected}
+                              disabled={isSelected || !isAvailable}
                               className={`px-3 py-1.5 text-xs rounded-lg font-medium transition-all ${
-                                isSelected
+                                isSelected || !isAvailable
                                   ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                                   : 'bg-gradient-to-r from-green-600 to-emerald-600 text-white hover:from-green-700 hover:to-emerald-700'
                               }`}
                             >
-                              {isSelected ? '✓' : 'เลือก'}
+                              {isSelected ? '✓ เลือกแล้ว' : 
+                               hasPendingRequest ? '🕒 รออนุมัติ' : 
+                               !isAvailable ? 'ล็อค' : 'เลือก'}
                             </button>
                           </div>
                         </div>

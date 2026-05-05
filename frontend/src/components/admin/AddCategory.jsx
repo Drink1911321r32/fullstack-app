@@ -20,7 +20,6 @@ const AddCategory = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterUsageType, setFilterUsageType] = useState('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
   
@@ -330,54 +329,92 @@ const AddCategory = () => {
     <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
       <div className="pb-6">
         {/* ส่วนหัวที่ปรับปรุงใหม่ */}
-        <div className="mb-8">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between bg-gradient-to-r from-purple-700 to-indigo-700 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex items-center space-x-4">
-              <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
-                <FiTag className="w-8 h-8 text-white" />
+        <div className="mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-purple-700 to-indigo-700 rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
+            {/* Desktop Layout */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30 flex-shrink-0">
+                  <FiTag className="w-8 h-8 text-white" />
+                </div>
+                <div>
+                  <h1 className="text-2xl lg:text-3xl font-bold text-white drop-shadow-lg">Category Management</h1>
+                  <p className="text-purple-100 mt-1 font-medium text-sm">จัดการประเภทอุปกรณ์ระดับมืออาชีพ</p>
+                  <div className="flex items-center mt-2 space-x-4 text-sm">
+                    <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30">
+                      <FiStar className="inline w-4 h-4 mr-1 text-yellow-300" />
+                      <span className="text-white font-semibold">Senior Level System</span>
+                    </span>
+                    <span className="text-purple-100 font-medium">
+                      Total: <span className="text-white font-bold">{categories.length}</span> ประเภท
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <h1 className="text-3xl font-bold text-white drop-shadow-lg">Category Management</h1>
-                <p className="text-purple-100 mt-1 font-medium">จัดการประเภทอุปกรณ์ระดับมืออาชีพ</p>
-                <div className="flex items-center mt-2 space-x-4 text-sm">
-                  <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30">
-                    <FiStar className="inline w-4 h-4 mr-1 text-yellow-300" />
+              <div className="flex items-center space-x-3 flex-shrink-0">
+                <button
+                  onClick={() => { setIsRefreshing(true); fetchCategories(); setTimeout(() => setIsRefreshing(false), 1000); }}
+                  className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+                  disabled={isRefreshing}
+                >
+                  <FiRefreshCw className={`w-5 h-5 text-white ${isRefreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile Layout - Horizontal Scroll */}
+            <div className="lg:hidden">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg border border-white/30 flex-shrink-0">
+                    <FiTag className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-base sm:text-lg font-bold text-white drop-shadow-lg truncate">Category Management</h1>
+                    <p className="text-purple-100 font-medium text-xs truncate">จัดการประเภทอุปกรณ์ระดับมืออาชีพ</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => { setIsRefreshing(true); fetchCategories(); setTimeout(() => setIsRefreshing(false), 1000); }}
+                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all duration-300 backdrop-blur-sm border border-white/30 flex-shrink-0 ml-2"
+                  disabled={isRefreshing}
+                >
+                  <FiRefreshCw className={`w-4 h-4 text-white ${isRefreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+              
+              {/* Scrollable badges */}
+              <div className="overflow-x-auto">
+                <div className="flex items-center gap-2 pb-1">
+                  <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 text-xs whitespace-nowrap flex-shrink-0">
+                    <FiStar className="inline w-3 h-3 mr-1 text-yellow-300" />
                     <span className="text-white font-semibold">Senior Level System</span>
                   </span>
-                  <span className="text-purple-100 font-medium">
+                  <span className="text-purple-100 font-medium text-xs whitespace-nowrap flex-shrink-0">
                     Total: <span className="text-white font-bold">{categories.length}</span> ประเภท
                   </span>
                 </div>
               </div>
             </div>
-            <div className="flex items-center space-x-3 mt-4 lg:mt-0">
-              <button
-                onClick={() => { setIsRefreshing(true); fetchCategories(); setTimeout(() => setIsRefreshing(false), 1000); }}
-                className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
-                disabled={isRefreshing}
-              >
-                <FiRefreshCw className={`w-5 h-5 text-white ${isRefreshing ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
           </div>
         </div>
 
         {/* แบบฟอร์มเพิ่มประเภทอุปกรณ์ที่ปรับปรุงใหม่ */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden mb-8">
-          <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-8 py-6 border-b border-gray-200">
-            <div className="flex items-center space-x-3">
-              <div className="bg-purple-100 p-3 rounded-xl">
-                <FiPlusCircle className="w-6 h-6 text-purple-600" />
+        <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl shadow-lg sm:shadow-xl border border-gray-100 overflow-hidden mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-4 sm:px-6 md:px-8 py-3 sm:py-4 md:py-6 border-b border-gray-200">
+            <div className="flex items-center space-x-2 sm:space-x-3">
+              <div className="bg-purple-100 p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl">
+                <FiPlusCircle className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-gray-800">➕ เพิ่มประเภทอุปกรณ์ใหม่</h2>
-                <p className="text-gray-600 text-sm">สร้างประเภทอุปกรณ์เข้าสู่ระบบ</p>
+                <h2 className="text-sm sm:text-base md:text-lg lg:text-xl font-bold text-gray-800">➕ เพิ่มประเภทอุปกรณ์ใหม่</h2>
+                <p className="text-gray-600 text-xs sm:text-sm">สร้างประเภทอุปกรณ์เข้าสู่ระบบ</p>
               </div>
             </div>
           </div>
-          <div className="p-8">
+          <div className="p-4 sm:p-6 md:p-8">
             <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6">
                 {/* ชื่อประเภทอุปกรณ์ */}
                 <div>
                   <label htmlFor="categoryName" className="block text-sm font-medium text-gray-700 mb-2">
@@ -388,7 +425,7 @@ const AddCategory = () => {
                     id="categoryName"
                     value={categoryName}
                     onChange={(e) => setCategoryName(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
+                    className="mobile-touch-target w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
                     placeholder="กรอกชื่อประเภทอุปกรณ์"
                     required
                   />
@@ -403,7 +440,7 @@ const AddCategory = () => {
                     id="usageType"
                     value={usageType}
                     onChange={(e) => setUsageType(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
+                    className="mobile-touch-target w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
                     required
                   >
                     <option value="Loan">🔄 ยืม-คืน</option>
@@ -412,11 +449,11 @@ const AddCategory = () => {
                 </div>
               </div>
 
-              <div className="mt-6 flex justify-end">
+              <div className="mt-4 sm:mt-6 flex justify-end">
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 flex items-center transition-all duration-300"
+                  className="mobile-touch-target w-full sm:w-auto px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base bg-purple-600 text-white rounded-xl hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 flex items-center justify-center transition-all duration-300"
                 >
                   {loading ? (
                     <>
@@ -466,7 +503,7 @@ const AddCategory = () => {
                     placeholder="พิมพ์ชื่อประเภทอุปกรณ์..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
+                    className="mobile-touch-target w-full pl-10 pr-3 sm:pr-4 py-2.5 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
                   />
                 </div>
               </div>
@@ -479,7 +516,7 @@ const AddCategory = () => {
                 <select
                   value={filterUsageType}
                   onChange={(e) => setFilterUsageType(e.target.value)}
-                  className="w-full py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
+                  className="mobile-touch-target w-full py-2.5 sm:py-3 px-3 sm:px-4 text-sm sm:text-base border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-300"
                 >
                   <option value="all">🔄 ทุกประเภท</option>
                   <option value="Loan">🔄 ยืม-คืน</option>
@@ -910,7 +947,7 @@ const AddCategory = () => {
                           <div className="flex items-start space-x-4">
                             {equipment.image_url ? (
                               <img
-                                src={`http://localhost:5000${equipment.image_url}`}
+                                src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${equipment.image_url}`}
                                 alt={equipment.equipment_name}
                                 className="w-20 h-20 object-cover rounded-lg border border-gray-200"
                                 onError={(e) => {

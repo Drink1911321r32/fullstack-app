@@ -169,6 +169,17 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
     setSelectedItem(item);
     try {
       const response = await equipmentItemAPI.getItemHistory(item.item_id);
+      console.log('🔍 Item History Response:', response.data);
+      if (response.data && response.data.length > 0) {
+        console.log('📊 First history item:', {
+          transaction_status: response.data[0].transaction_status,
+          item_status: response.data[0].status,
+          days_borrowed: response.data[0].days_borrowed,
+          hours_borrowed: response.data[0].hours_borrowed,
+          borrow_date: response.data[0].borrow_date,
+          returned_date: response.data[0].returned_date
+        });
+      }
       setItemHistory(response.data || []);
       setShowDetailModal(true);
     } catch (error) {
@@ -529,60 +540,60 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-6xl w-full shadow-2xl max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm z-50 flex items-center justify-center p-1 sm:p-4">
+      <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl w-full max-w-[99vw] sm:max-w-4xl lg:max-w-6xl shadow-2xl max-h-[99vh] sm:max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg">
-              <FiPackage className="h-6 w-6 text-white" />
+        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-2 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 flex items-center justify-between">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 md:space-x-3 flex-1 min-w-0">
+            <div className="bg-white/20 backdrop-blur-sm p-1 sm:p-1.5 md:p-2 rounded-lg flex-shrink-0">
+              <FiPackage className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6 text-white" />
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-white">จัดการรายการอุปกรณ์</h3>
-              <p className="text-indigo-100 text-sm">{equipment.equipment_name} - {equipment.model}</p>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm sm:text-base md:text-xl font-bold text-white truncate">จัดการรายการอุปกรณ์</h3>
+              <p className="text-indigo-100 text-2xs sm:text-xs md:text-sm truncate">{equipment.equipment_name} - {equipment.model}</p>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-0.5 sm:space-x-1 md:space-x-2 flex-shrink-0">
             {isLoanType && (
               <button
                 onClick={() => setShowSerialGuide(!showSerialGuide)}
-                className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition-all duration-300 text-white flex items-center space-x-2"
+                className="bg-white/20 hover:bg-white/30 px-1.5 sm:px-2 md:px-4 py-1.5 sm:py-2 rounded-md sm:rounded-lg transition-all duration-300 text-white flex items-center space-x-1 sm:space-x-2"
                 title="คำแนะนำ Serial Number"
               >
-                <FiInfo className="w-4 h-4" />
-                <span>คำแนะนำ</span>
+                <FiInfo className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="hidden md:inline text-xs sm:text-sm">คำแนะนำ</span>
               </button>
             )}
             {isLoanType && (
               <button
                 onClick={handlePrintSelected}
-                className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition-all duration-300 text-white flex items-center space-x-2"
+                className="bg-white/20 hover:bg-white/30 px-1.5 sm:px-2 md:px-4 py-1.5 sm:py-2 rounded-md sm:rounded-lg transition-all duration-300 text-white flex items-center space-x-1 sm:space-x-2"
                 disabled={selectedItems.length === 0}
               >
-                <FiPrinter className="w-4 h-4" />
-                <span>พิมพ์ ({selectedItems.length})</span>
+                <FiPrinter className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="text-2xs sm:text-xs md:text-sm">({selectedItems.length})</span>
               </button>
             )}
             {isLoanType && (
               <button
                 onClick={openAddModal}
-                className="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition-all duration-300 text-white flex items-center space-x-2"
+                className="bg-white/20 hover:bg-white/30 px-1.5 sm:px-2 md:px-4 py-1.5 sm:py-2 rounded-md sm:rounded-lg transition-all duration-300 text-white flex items-center space-x-1 sm:space-x-2"
               >
-                <FiPlus className="w-4 h-4" />
-                <span>เพิ่มรายการ</span>
+                <FiPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="hidden sm:inline text-xs sm:text-sm">เพิ่มรายการ</span>
               </button>
             )}
             <button
               onClick={onClose}
-              className="text-white hover:bg-white/20 p-2 rounded-lg transition-all duration-300"
+              className="text-white hover:bg-white/20 p-1.5 sm:p-2 rounded-lg transition-all duration-300"
             >
-              <FiX className="h-5 w-5" />
+              <FiX className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6">
           {/* Serial Number Guide - คำแนะนำ */}
           {showSerialGuide && (
             <div className="mb-6 bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-indigo-300 rounded-xl p-6 shadow-lg">
@@ -717,12 +728,12 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
           )}
 
           {/* Filter Section */}
-          <div className="mb-4 flex items-center space-x-4">
-            <label className="text-sm font-medium text-gray-700">กรองตามสถานะ:</label>
+          <div className="mb-3 sm:mb-4 flex flex-col sm:flex-row items-start sm:items-center space-y-2 sm:space-y-0 sm:space-x-4">
+            <label className="text-xs sm:text-sm font-medium text-gray-700">กรองตามสถานะ:</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full sm:w-auto px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 text-xs sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
             >
               <option value="all">ทั้งหมด ({items.length})</option>
               <option value="Available">พร้อมใช้งาน ({items.filter(i => i.status === 'Available').length})</option>
@@ -762,40 +773,40 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div className="overflow-x-auto -mx-2 sm:mx-0">
+              <table className="w-full min-w-full">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     {isLoanType && (
-                      <th className="px-4 py-3 text-left">
+                      <th className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left">
                         <input
                           type="checkbox"
                           checked={selectedItems.length === items.filter(item => statusFilter === 'all' || item.status === statusFilter).length && items.filter(item => statusFilter === 'all' || item.status === statusFilter).length > 0}
                           onChange={handleSelectAll}
-                          className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                          className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
                         />
                       </th>
                     )}
                     {isLoanType && (
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Serial Number
                       </th>
                     )}
                     {isLoanType && (
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Item Code
                       </th>
                     )}
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                       สถานะ
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="hidden sm:table-cell px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                       วันที่ซื้อ
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="hidden md:table-cell px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-left text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                       การรับประกัน
                     </th>
-                    <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-right text-2xs sm:text-xs font-medium text-gray-500 uppercase tracking-wider">
                       จัดการ
                     </th>
                   </tr>
@@ -804,26 +815,26 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
                   {items.filter(item => statusFilter === 'all' || item.status === statusFilter).map((item) => (
                     <tr key={item.item_id} className="hover:bg-gray-50">
                       {isLoanType && (
-                        <td className="px-4 py-3">
+                        <td className="px-2 sm:px-3 md:px-4 py-2 sm:py-3">
                           <input
                             type="checkbox"
                             checked={selectedItems.includes(item.item_id)}
                             onChange={() => handleSelectItem(item.item_id)}
-                            className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                            className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
                           />
                         </td>
                       )}
                       {isLoanType && (
-                        <td className="px-4 py-3">
+                        <td className="px-2 sm:px-3 md:px-4 py-2 sm:py-3">
                           <div className="flex flex-col">
                             <div className="flex items-center">
-                              <FiHash className="w-4 h-4 text-gray-400 mr-2" />
-                              <span className="text-sm font-mono font-medium text-gray-900">
+                              <FiHash className="w-3 h-3 sm:w-4 sm:h-4 text-gray-400 mr-1 sm:mr-2" />
+                              <span className="text-xs sm:text-sm font-mono font-medium text-gray-900">
                                 {formatSerialNumberDisplay(item.serial_number)}
                               </span>
                             </div>
                             {isValidSerialNumber(item.serial_number) && (
-                              <span className="text-xs text-gray-500 ml-6" title={getSerialNumberInfo(item.serial_number)?.tooltip}>
+                              <span className="text-2xs sm:text-xs text-gray-500 ml-4 sm:ml-6" title={getSerialNumberInfo(item.serial_number)?.tooltip}>
                                 {getSerialNumberInfo(item.serial_number)?.display.sequenceLabel}
                               </span>
                             )}
@@ -831,51 +842,51 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
                         </td>
                       )}
                       {isLoanType && (
-                        <td className="px-4 py-3 text-sm text-gray-600">
+                        <td className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-xs sm:text-sm text-gray-600">
                           {item.item_code || '-'}
                         </td>
                       )}
-                      <td className="px-4 py-3">
+                      <td className="px-2 sm:px-3 md:px-4 py-2 sm:py-3">
                         {getStatusBadge(item.status)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
+                      <td className="hidden sm:table-cell px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-xs sm:text-sm text-gray-600">
                         {item.purchase_date ? new Date(item.purchase_date).toLocaleDateString('th-TH') : '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
+                      <td className="hidden md:table-cell px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-xs sm:text-sm text-gray-600">
                         {item.warranty_expiry ? new Date(item.warranty_expiry).toLocaleDateString('th-TH') : '-'}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end space-x-2">
+                      <td className="px-2 sm:px-3 md:px-4 py-2 sm:py-3 text-right">
+                        <div className="flex items-center justify-end space-x-0.5 sm:space-x-1 md:space-x-2">
                           {isLoanType && (
                             <button
                               onClick={() => handlePrintSingle(item)}
-                              className="text-purple-600 hover:bg-purple-50 p-2 rounded-lg transition-all duration-200"
+                              className="text-purple-600 hover:bg-purple-50 p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg transition-all duration-200"
                               title="พิมพ์ Serial Number"
                             >
-                              <FiPrinter className="w-4 h-4" />
+                              <FiPrinter className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             </button>
                           )}
                           <button
                             onClick={() => handleViewDetail(item)}
-                            className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-200"
+                            className="text-blue-600 hover:bg-blue-50 p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg transition-all duration-200"
                             title="ดูรายละเอียด"
                           >
-                            <FiEye className="w-4 h-4" />
+                            <FiEye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                           <button
                             onClick={() => openEditModal(item)}
-                            className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg transition-all duration-200"
+                            className="text-indigo-600 hover:bg-indigo-50 p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg transition-all duration-200"
                             title="แก้ไข"
                           >
-                            <FiEdit2 className="w-4 h-4" />
+                            <FiEdit2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                           <button
                             onClick={() => openDeleteModal(item)}
-                            className="text-red-600 hover:bg-red-50 p-2 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="text-red-600 hover:bg-red-50 p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                             title={item.status === 'Borrowed' ? 'ไม่สามารถลบรายการที่ถูกยืมได้' : 'ลบ'}
                             disabled={item.status === 'Borrowed'}
                           >
-                            <FiTrash2 className="w-4 h-4" />
+                            <FiTrash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                         </div>
                       </td>
@@ -888,13 +899,13 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
-          <div className="text-sm text-gray-600">
-            รายการทั้งหมด: <span className="font-semibold">{items.length}</span> ชิ้น
+        <div className="px-2 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+          <div className="text-xs sm:text-sm text-gray-600">
+            รายการทั้งหมด: <span className="font-semibold">{items.length}</span> <span className="hidden sm:inline">ชิ้น</span>
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100"
+            className="px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 rounded-lg text-xs sm:text-sm text-gray-700 hover:bg-gray-100"
           >
             ปิด
           </button>
@@ -946,18 +957,18 @@ const EquipmentItemsModal = ({ equipment, equipmentTypes, isOpen, onClose, onUpd
 
       {/* Add Confirmation Modal */}
       {showConfirmAdd && (
-        <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl animate-scaleIn">
-            <div className="bg-gradient-to-r from-green-600 to-green-700 px-6 py-5 flex items-center justify-between rounded-t-2xl">
-              <div className="flex items-center space-x-3">
-                <div className="bg-white/20 backdrop-blur-sm p-2.5 rounded-xl">
-                  <FiCheck className="h-6 w-6 text-white" />
+        <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-xl sm:rounded-2xl max-w-[90vw] sm:max-w-md w-full shadow-2xl animate-scaleIn">
+            <div className="bg-gradient-to-r from-green-600 to-green-700 px-3 sm:px-6 py-3 sm:py-5 flex items-center justify-between rounded-t-xl sm:rounded-t-2xl">
+              <div className="flex items-center space-x-2 sm:space-x-3">
+                <div className="bg-white/20 backdrop-blur-sm p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl">
+                  <FiCheck className="h-4 w-4 sm:h-6 sm:w-6 text-white" />
                 </div>
-                <h3 className="text-xl font-bold text-white">ยืนยันการเพิ่มรายการ</h3>
+                <h3 className="text-sm sm:text-xl font-bold text-white">ยืนยันการเพิ่มรายการ</h3>
               </div>
             </div>
 
-            <div className="p-6">
+            <div className="p-3 sm:p-6">
               <div className="mb-4">
                 <p className="text-gray-700 mb-4">คุณต้องการเพิ่มรายการอุปกรณ์นี้ใช่หรือไม่?</p>
                 
@@ -1016,16 +1027,16 @@ const ItemFormModal = ({ title, formData, setFormData, onSave, onClose, isEdit }
   const serialInfo = formData.serial_number ? getSerialNumberInfo(formData.serial_number) : null;
   
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 flex items-center justify-between rounded-t-2xl flex-shrink-0">
-          <h3 className="text-xl font-bold text-white">{title}</h3>
+    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-xl sm:rounded-2xl w-full max-w-[95vw] sm:max-w-2xl shadow-2xl max-h-[98vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-3 sm:px-6 py-2 sm:py-4 flex items-center justify-between rounded-t-xl sm:rounded-t-2xl flex-shrink-0">
+          <h3 className="text-base sm:text-xl font-bold text-white">{title}</h3>
           <button onClick={onClose} className="text-white hover:bg-white/20 p-2 rounded-lg">
-            <FiX className="h-5 w-5" />
+            <FiX className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-4 overflow-y-auto flex-1">
+        <div className="p-3 sm:p-6 space-y-3 sm:space-y-4 overflow-y-auto flex-1">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Serial Number <span className="text-red-500">*</span>
@@ -1196,17 +1207,17 @@ const ItemDetailModal = ({ item, history, equipment, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl max-h-[90vh] overflow-hidden flex flex-col animate-scaleIn">
+    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
+      <div className="bg-white rounded-xl sm:rounded-2xl max-w-[95vw] sm:max-w-3xl lg:max-w-4xl w-full shadow-2xl max-h-[98vh] sm:max-h-[90vh] overflow-hidden flex flex-col animate-scaleIn">
         {/* Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="bg-white/20 backdrop-blur-sm p-2.5 rounded-xl">
-              <FiInfo className="h-6 w-6 text-white" />
+        <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-3 sm:px-6 py-3 sm:py-5 flex items-center justify-between">
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="bg-white/20 backdrop-blur-sm p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl">
+              <FiInfo className="h-4 w-4 sm:h-6 sm:w-6 text-white" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-white">รายละเอียดอุปกรณ์</h3>
-              <p className="text-blue-100 text-sm">{equipment.equipment_name} - {equipment.model}</p>
+              <h3 className="text-base sm:text-xl font-bold text-white">รายละเอียดอุปกรณ์</h3>
+              <p className="text-blue-100 text-xs sm:text-sm">{equipment.equipment_name} - {equipment.model}</p>
             </div>
           </div>
           <button 
@@ -1432,10 +1443,12 @@ const ItemDetailModal = ({ item, history, equipment, onClose }) => {
                               <div>
                                 <span className="text-gray-500 text-xs block">วันที่ยืม</span>
                                 <p className="font-semibold text-gray-900">
-                                  {new Date(h.borrowed_date || h.borrow_date || h.approval_date).toLocaleDateString('th-TH', {
+                                  {new Date(h.borrowed_date || h.borrow_date || h.approval_date).toLocaleString('th-TH', {
                                     year: 'numeric',
                                     month: 'short',
-                                    day: 'numeric'
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
                                   })}
                                 </p>
                               </div>
@@ -1449,10 +1462,12 @@ const ItemDetailModal = ({ item, history, equipment, onClose }) => {
                               <div>
                                 <span className="text-gray-500 text-xs block">วันที่คืน</span>
                                 <p className="font-semibold text-green-700">
-                                  {new Date(h.returned_date).toLocaleDateString('th-TH', {
+                                  {new Date(h.returned_date).toLocaleString('th-TH', {
                                     year: 'numeric',
                                     month: 'short',
-                                    day: 'numeric'
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
                                   })}
                                 </p>
                               </div>
@@ -1463,24 +1478,58 @@ const ItemDetailModal = ({ item, history, equipment, onClose }) => {
                               <div>
                                 <span className="text-gray-500 text-xs block">กำหนดคืน</span>
                                 <p className="font-semibold text-orange-600">
-                                  {new Date(h.expected_return_date).toLocaleDateString('th-TH', {
+                                  {new Date(h.expected_return_date).toLocaleString('th-TH', {
                                     year: 'numeric',
                                     month: 'short',
-                                    day: 'numeric'
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
                                   })}
                                 </p>
                               </div>
                             </div>
                           )}
 
-                          {/* จำนวนวันที่ยืม */}
-                          {h.days_borrowed !== undefined && h.days_borrowed !== null && (
+                          {/* ระยะเวลาที่ยืม */}
+                          {(h.days_borrowed !== undefined && h.days_borrowed !== null) || 
+                           (h.hours_borrowed !== undefined && h.hours_borrowed !== null) || 
+                           (h.minutes_borrowed !== undefined && h.minutes_borrowed !== null) ? (
                             <div className="flex items-start space-x-2 col-span-2">
                               <FiActivity className="w-4 h-4 text-indigo-500 mt-0.5" />
                               <div>
                                 <span className="text-gray-500 text-xs block">ระยะเวลายืม</span>
                                 <p className="font-semibold text-indigo-700">
-                                  {h.days_borrowed} วัน
+                                  {h.hours_borrowed < 1 ? (
+                                    // น้อยกว่า 1 ชั่วโมง - แสดงนาที
+                                    <>
+                                      {h.minutes_borrowed || 0} นาที
+                                    </>
+                                  ) : h.hours_borrowed < 24 ? (
+                                    // 1-23 ชั่วโมง - แสดงชั่วโมงและนาที
+                                    <>
+                                      {h.hours_borrowed} ชั่วโมง
+                                      {h.minutes_borrowed % 60 !== 0 && (
+                                        <span className="text-sm font-normal text-gray-600">
+                                          {' '}{h.minutes_borrowed % 60} นาที
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    // 24 ชั่วโมงขึ้นไป - แสดงวัน ชั่วโมง นาที
+                                    <>
+                                      {h.days_borrowed} วัน
+                                      {h.hours_borrowed % 24 !== 0 && (
+                                        <span className="text-sm font-normal text-gray-600">
+                                          {' '}{h.hours_borrowed % 24} ชั่วโมง
+                                        </span>
+                                      )}
+                                      {h.minutes_borrowed % 60 !== 0 && (
+                                        <span className="text-sm font-normal text-gray-600">
+                                          {' '}{h.minutes_borrowed % 60} นาที
+                                        </span>
+                                      )}
+                                    </>
+                                  )}
                                   {h.returned_date && h.expected_return_date && 
                                     new Date(h.returned_date) > new Date(h.expected_return_date) && (
                                       <span className="ml-2 text-xs text-red-600 font-normal">
@@ -1491,7 +1540,7 @@ const ItemDetailModal = ({ item, history, equipment, onClose }) => {
                                 </p>
                               </div>
                             </div>
-                          )}
+                          ) : null}
 
                           {/* วัตถุประสงค์ */}
                           {h.purpose && (
@@ -1560,21 +1609,21 @@ const DeleteConfirmationModal = ({ item, equipment, onConfirm, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl animate-scaleIn">
+    <div className="fixed inset-0 bg-black bg-opacity-70 z-[60] flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
+      <div className="bg-white rounded-xl sm:rounded-2xl max-w-[90vw] sm:max-w-2xl w-full shadow-2xl animate-scaleIn">
         {/* Header */}
-        <div className="bg-gradient-to-r from-red-600 to-red-700 px-6 py-5 flex items-center justify-between rounded-t-2xl">
-          <div className="flex items-center space-x-3">
-            <div className="bg-white/20 backdrop-blur-sm p-2.5 rounded-xl">
-              <FiAlertTriangle className="h-6 w-6 text-white" />
+        <div className="bg-gradient-to-r from-red-600 to-red-700 px-3 sm:px-6 py-3 sm:py-5 flex items-center justify-between rounded-t-xl sm:rounded-t-2xl">
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="bg-white/20 backdrop-blur-sm p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl">
+              <FiAlertTriangle className="h-4 w-4 sm:h-6 sm:w-6 text-white" />
             </div>
-            <h3 className="text-xl font-bold text-white">ยืนยันการลบรายการ</h3>
+            <h3 className="text-sm sm:text-xl font-bold text-white">ยืนยันการลบรายการ</h3>
           </div>
           <button 
             onClick={onClose} 
-            className="text-white hover:bg-white/20 p-2 rounded-lg transition-all duration-300"
+            className="text-white hover:bg-white/20 p-1.5 sm:p-2 rounded-lg transition-all duration-300"
           >
-            <FiX className="h-5 w-5" />
+            <FiX className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 

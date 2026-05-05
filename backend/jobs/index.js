@@ -23,7 +23,7 @@ const stopAllCronJobs = () => {
   stopReminderCronJob();
   stopPartialReturnPenaltyCron();
   stopPenaltyRefundCron();
-  console.log('[Cron] All cron jobs stopped');
+  // console.log('[Cron] All cron jobs stopped');
 };
 
 module.exports = {

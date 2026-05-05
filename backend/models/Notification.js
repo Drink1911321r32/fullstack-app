@@ -20,7 +20,7 @@ const Notification = sequelize.define('notification', {
     comment: 'รหัสผู้รับการแจ้งเตือน'
   },
   type: {
-    type: DataTypes.ENUM('approval', 'rejection', 'reminder', 'overdue', 'system', 'credit', 'return'),
+    type: DataTypes.ENUM('approval', 'rejection', 'reminder', 'overdue', 'system', 'credit', 'return', 'borrow_request', 'disbursement_request'),
     allowNull: false,
     comment: 'ประเภทการแจ้งเตือน'
   },

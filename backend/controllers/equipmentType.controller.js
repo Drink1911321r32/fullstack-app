@@ -30,6 +30,13 @@ exports.createEquipmentType = async (req, res) => {
       );
     }
     
+    // ตรวจสอบว่าเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขและอักขระพิเศษ
+    if (!/^[ก-๙\s]+$/.test(type_name.trim())) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json(
+        formatErrorResponse('ชื่อประเภทอุปกรณ์ต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขและอักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
+      );
+    }
+    
     // ตรวจสอบว่า usage_type มีค่าที่ถูกต้อง
     const validUsageTypes = ['Loan', 'Disbursement'];
     const finalUsageType = validUsageTypes.includes(usage_type) ? usage_type : 'Loan';
@@ -47,7 +54,7 @@ exports.createEquipmentType = async (req, res) => {
     }
     
     // เพิ่ม usage_type ลงในคำสั่ง SQL
-    const query = 'INSERT INTO equipmenttypes (type_name, usage_type, created_at, updated_at) VALUES (?, ?, NOW(), NOW())';
+    const query = 'INSERT INTO equipmenttypes (type_name, usage_type) VALUES (?, ?)';
     const [result] = await pool.query(query, [type_name.trim(), finalUsageType]);
     
     if (result.affectedRows === 0) {
@@ -148,6 +155,13 @@ exports.updateEquipmentType = async (req, res) => {
     
     // ถ้ามีการเปลี่ยนชื่อ ตรวจสอบว่าชื่อใหม่ซ้ำกับที่มีอยู่หรือไม่
     if (type_name && type_name.trim() !== existingType[0].type_name) {
+      // ตรวจสอบว่าเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขและอักขระพิเศษ
+      if (!/^[ก-๙\s]+$/.test(type_name.trim())) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json(
+          formatErrorResponse('ชื่อประเภทอุปกรณ์ต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขและอักขระพิเศษ', HTTP_STATUS.BAD_REQUEST)
+        );
+      }
+      
       const [duplicateCheck] = await pool.query(
         'SELECT * FROM equipmenttypes WHERE type_name = ? AND type_id != ?',
         [type_name.trim(), id]

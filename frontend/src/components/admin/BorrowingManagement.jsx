@@ -61,6 +61,65 @@ const BorrowingManagement = () => {
     fetchBorrowings();
   }, []);
 
+  // Subscribe to real-time borrowing updates via SSE
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    let eventSource = null;
+
+    const connectSSE = () => {
+      try {
+        eventSource = new EventSource(`/api/borrowing/stream?token=${token}`);
+
+        eventSource.onopen = () => {
+          console.log('✅ Connected to borrowing updates stream');
+        };
+
+        eventSource.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            console.log('📨 Borrowing update received:', data);
+
+            // ถ้าได้รับ event ที่เกี่ยวกับ borrowing เปลี่ยนแปลง
+            if (data.type === 'borrowing-updated') {
+              const { changeType } = data;
+              
+              // อัพเดทข้อมูลเมื่อมีการเปลี่ยนแปลง
+              if (changeType === 'borrow-created' || 
+                  changeType === 'borrow-approved' || 
+                  changeType === 'borrow-rejected') {
+                console.log('🔄 Refreshing borrowing list...');
+                fetchBorrowings();
+              }
+            }
+          } catch (error) {
+            console.error('Error parsing SSE message:', error);
+          }
+        };
+
+        eventSource.onerror = (error) => {
+          console.error('SSE connection error:', error);
+          if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
+        };
+      } catch (error) {
+        console.error('Error creating EventSource:', error);
+      }
+    };
+
+    connectSSE();
+
+    return () => {
+      if (eventSource) {
+        console.log('🔌 Disconnecting from borrowing updates stream');
+        eventSource.close();
+      }
+    };
+  }, []);
+
   const fetchBorrowings = async () => {
     try {
       setLoading(true);
@@ -378,33 +437,65 @@ const BorrowingManagement = () => {
         {/* Header */}
         <div className="mb-4 sm:mb-6 md:mb-8">
           <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl sm:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
-              <div className="flex items-center space-x-3 sm:space-x-4">
-                <div className="bg-white/20 backdrop-blur-sm p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl border border-white/30">
-                  <FiPackage className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8 text-white" />
+            {/* Desktop Layout */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between gap-4">
+              <div className="flex items-center space-x-4">
+                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
+                  <FiPackage className="w-8 h-8 text-white" />
                 </div>
                 <div>
-                  <h1 className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold text-white drop-shadow-lg">จัดการการยืม-คืน</h1>
-                  <p className="text-blue-100 mt-0.5 sm:mt-1 font-medium text-xs sm:text-sm">ติดตามและจัดการการยืมอุปกรณ์ทั้งหมด</p>
-                  <div className="flex items-center mt-1 sm:mt-2 space-x-2 sm:space-x-4 text-xs sm:text-sm">
-                    <span className="bg-white/20 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full border border-white/30">
-                      <FiActivity className="inline w-3 h-3 sm:w-4 sm:h-4 mr-1 text-green-300" />
-                      <span className="text-white font-semibold"><span className="hidden sm:inline">กำลังยืม: </span>{stats.active}</span>
+                  <h1 className="text-2xl lg:text-3xl font-bold text-white drop-shadow-lg">จัดการการยืม-คืน</h1>
+                  <p className="text-blue-100 mt-1 font-medium text-sm">ติดตามและจัดการการยืมอุปกรณ์ทั้งหมด</p>
+                  <div className="flex items-center mt-2 space-x-4 text-sm">
+                    <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30">
+                      <FiActivity className="inline w-4 h-4 mr-1 text-green-300" />
+                      <span className="text-white font-semibold">กำลังยืม: {stats.active}</span>
                     </span>
-                    <span className="bg-white/20 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full border border-white/30">
-                      <FiAlertTriangle className="inline w-3 h-3 sm:w-4 sm:h-4 mr-1 text-red-300" />
-                      <span className="text-white font-semibold"><span className="hidden sm:inline">เกินกำหนด: </span>{stats.overdue}</span>
+                    <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30">
+                      <FiAlertTriangle className="inline w-4 h-4 mr-1 text-red-300" />
+                      <span className="text-white font-semibold">เกินกำหนด: {stats.overdue}</span>
                     </span>
                   </div>
                 </div>
               </div>
-              <div className="flex items-center space-x-2 sm:space-x-3 mt-3 lg:mt-0">
+              <button
+                onClick={fetchBorrowings}
+                className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+              >
+                <FiRefreshCw className="w-5 h-5 text-white" />
+              </button>
+            </div>
+
+            {/* Mobile Layout */}
+            <div className="lg:hidden">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg border border-white/30 flex-shrink-0">
+                    <FiPackage className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold text-white truncate">จัดการการยืม-คืน</h1>
+                    <p className="text-blue-100 text-xs truncate">ติดตามและจัดการการยืมอุปกรณ์ทั้งหมด</p>
+                  </div>
+                </div>
                 <button
                   onClick={fetchBorrowings}
-                  className="bg-white/20 hover:bg-white/30 p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 flex-shrink-0 ml-2"
                 >
-                  <FiRefreshCw className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                  <FiRefreshCw className="w-4 h-4 text-white" />
                 </button>
+              </div>
+              <div className="overflow-x-auto">
+                <div className="flex items-center gap-2 pb-1">
+                  <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 text-xs whitespace-nowrap flex-shrink-0">
+                    <FiActivity className="inline w-3 h-3 mr-1 text-green-300" />
+                    <span className="text-white font-semibold">กำลังยืม: {stats.active}</span>
+                  </span>
+                  <span className="bg-white/20 px-3 py-1 rounded-full border border-white/30 text-xs whitespace-nowrap flex-shrink-0">
+                    <FiAlertTriangle className="inline w-3 h-3 mr-1 text-red-300" />
+                    <span className="text-white font-semibold">เกินกำหนด: {stats.overdue}</span>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -419,7 +510,7 @@ const BorrowingManagement = () => {
                 <p className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900">{stats.total}</p>
               </div>
               <div className="bg-gray-100 p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl">
-                <FiPackage className="w-5 h-5 sm:w-6 sm:w-6 md:w-8 md:h-8 text-gray-600" />
+                <FiPackage className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8 text-gray-600" />
               </div>
             </div>
           </div>
@@ -462,24 +553,24 @@ const BorrowingManagement = () => {
         </div>
 
         {/* Filters */}
-        <div className="mb-4 sm:mb-6 md:mb-8">
-          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-100 p-3 sm:p-4 md:p-6">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-3 sm:space-y-4 lg:space-y-0 gap-3 sm:gap-4">
-              <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 md:space-x-4">
-                <div className="relative">
-                  <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4 sm:w-5 sm:h-5" />
+        <div className="mb-3 sm:mb-4 md:mb-6">
+          <div className="bg-white rounded-lg sm:rounded-xl shadow-md border border-gray-100 p-2.5 sm:p-3 md:p-4">
+            <div className="flex flex-col gap-2 sm:gap-3">
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-2 md:gap-3">
+                <div className="relative flex-1 min-w-0">
+                  <FiSearch className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4 flex-shrink-0" />
                   <input
                     type="text"
-                    placeholder="ค้นหาผู้ยืม หรือ อุปกรณ์..."
+                    placeholder="ค้นหา..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full sm:w-80"
+                    className="pl-8 pr-2 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full"
                   />
                 </div>
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  className="py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="py-2 px-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   title="กรองตามสถานะ"
                 >
                   <option value="all">ทุกสถานะ</option>
@@ -490,63 +581,51 @@ const BorrowingManagement = () => {
                 <select
                   value={filterType}
                   onChange={(e) => setFilterType(e.target.value)}
-                  className="py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  title="กรองตามประเภทอุปกรณ์"
+                  className="py-2 px-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  title="กรองตามประเภท"
                 >
                   <option value="all">ทุกประเภท</option>
                   {getEquipmentTypes().map((type) => (
                     <option key={type} value={type}>{type}</option>
                   ))}
                 </select>
-                <select
-                  value={filterDate}
-                  onChange={(e) => setFilterDate(e.target.value)}
-                  className="py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  title="กรองตามช่วงเวลา"
-                >
-                  <option value="all">ทุกช่วงเวลา</option>
-                  <option value="today">วันนี้</option>
-                  <option value="week">สัปดาห์นี้</option>
-                  <option value="month">เดือนนี้</option>
-                </select>
               </div>
-              <div className="text-sm text-gray-600">
-                แสดง {currentBorrowings.length} จาก {filteredBorrowings.length} รายการ
+              <div className="text-2xs sm:text-xs text-gray-600">
+                {currentBorrowings.length} / {filteredBorrowings.length}
               </div>
             </div>
           </div>
         </div>
 
         {/* Borrowings List */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+        <div className="bg-white rounded-lg sm:rounded-xl shadow-md border border-gray-100 overflow-hidden">
           {loading ? (
-            <div className="p-20 text-center">
+            <div className="p-8 sm:p-12 text-center">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-500 border-t-transparent"></div>
-              <p className="mt-3 text-gray-600">กำลังโหลดข้อมูล...</p>
+              <p className="mt-2 text-gray-600 text-sm">กำลังโหลด...</p>
             </div>
           ) : currentBorrowings.length === 0 ? (
-            <div className="p-20 text-center">
-              <FiPackage className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-500 text-lg">ไม่พบข้อมูลการยืม</p>
+            <div className="p-8 sm:p-12 text-center">
+              <FiPackage className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+              <p className="text-gray-500 text-sm">ไม่พบข้อมูล</p>
             </div>
           ) : (
             <div className="space-y-0">
               {currentBorrowings.map((borrowing) => {
-                // ใช้ display_status จาก backend หรือ fallback เป็น status ปกติ
                 const currentStatus = borrowing.display_status || borrowing.status;
                 const statusInfo = getStatusInfo(currentStatus);
                 const StatusIcon = statusInfo.icon;
                 
                 return (
-                  <div key={borrowing.transaction_id} className="border-b border-gray-100 last:border-b-0 p-6 hover:bg-gray-50 transition-colors">
-                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-4 lg:space-y-0">
+                  <div key={borrowing.transaction_id} className="border-b border-gray-100 last:border-b-0 p-2.5 sm:p-3 md:p-4 hover:bg-gray-50 transition-colors">
+                    <div className="flex flex-col gap-2 sm:gap-3">
                       <div className="flex-1">
                         <div className="flex items-start space-x-4">
                           {/* แสดงรูปภาพอุปกรณ์ */}
                           {borrowing.image_path ? (
                             <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-gray-200 flex-shrink-0">
                               <img 
-                                src={`http://localhost:5000${borrowing.image_path}`} 
+                                src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${borrowing.image_path}`} 
                                 alt={borrowing.equipment_name}
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
@@ -590,24 +669,24 @@ const BorrowingManagement = () => {
                                 <div className="mt-2 space-y-1">
                                   <p className="flex items-center">
                                     <FiPackage className="w-4 h-4 mr-2 text-blue-600" />
-                                    <span>ยืม: <span className="font-semibold text-blue-700">{borrowing.quantity_borrowed}</span> ชิ้น</span>
+                                    <span>ยืม: <span className="font-semibold text-blue-700">{borrowing.quantity_borrowed}</span> {borrowing.unit || 'ชิ้น'}</span>
                                   </p>
                                   {borrowing.current_stock !== undefined && (
                                     <p className="flex items-center">
                                       <FiPackage className="w-4 h-4 mr-2 text-purple-600" />
-                                      <span>สต็อคปัจจุบัน: <span className="font-semibold text-purple-700">{borrowing.current_stock}</span> ชิ้น</span>
+                                      <span>สต็อคปัจจุบัน: <span className="font-semibold text-purple-700">{borrowing.current_stock}</span> {borrowing.unit || 'ชิ้น'}</span>
                                     </p>
                                   )}
                                   {(borrowing.total_returned > 0 || borrowing.status === 'Completed' || borrowing.status === 'returned') && (
                                     <>
                                       <p className="flex items-center">
                                         <FiCheckCircle className="w-4 h-4 mr-2 text-green-600" />
-                                        <span>คืนแล้ว: <span className="font-semibold text-green-700">{borrowing.total_returned || 0}</span> ชิ้น</span>
+                                        <span>คืนแล้ว: <span className="font-semibold text-green-700">{borrowing.total_returned || 0}</span> {borrowing.unit || 'ชิ้น'}</span>
                                       </p>
                                       {borrowing.quantity_remaining > 0 && (
                                         <p className="flex items-center">
                                           <FiClock className="w-4 h-4 mr-2 text-orange-600" />
-                                          <span>ต้องคืน: <span className="font-semibold text-orange-700">{borrowing.quantity_remaining}</span> ชิ้น</span>
+                                          <span>ต้องคืน: <span className="font-semibold text-orange-700">{borrowing.quantity_remaining}</span> {borrowing.unit || 'ชิ้น'}</span>
                                         </p>
                                       )}
                                     </>
@@ -787,12 +866,24 @@ const BorrowingManagement = () => {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
+                      <span className="text-gray-600 text-sm">รหัสนักศึกษา</span>
+                      <p className="text-gray-900 font-semibold">{selectedBorrowing.student_code || selectedBorrowing.member_id || '-'}</p>
+                    </div>
+                    <div>
                       <span className="text-gray-600 text-sm">ชื่อ-นามสกุล</span>
                       <p className="text-gray-900 font-semibold">{selectedBorrowing.first_name} {selectedBorrowing.last_name}</p>
                     </div>
                     <div>
                       <span className="text-gray-600 text-sm">อีเมล</span>
                       <p className="text-gray-900">{selectedBorrowing.email}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-600 text-sm">คณะ</span>
+                      <p className="text-gray-900">{selectedBorrowing.faculty_name || '-'}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-gray-600 text-sm">สาขา</span>
+                      <p className="text-gray-900">{selectedBorrowing.major_name || '-'}</p>
                     </div>
                   </div>
                 </div>
@@ -807,6 +898,22 @@ const BorrowingManagement = () => {
                     <div>
                       <span className="text-gray-600 text-sm">ชื่ออุปกรณ์</span>
                       <p className="text-gray-900 font-semibold">{selectedBorrowing.equipment_name}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-gray-600 text-sm">รหัสอุปกรณ์ (Serial Number / ITEM)</span>
+                      <div className="mt-1 space-y-1">
+                        {selectedBorrowing.borrowed_items && selectedBorrowing.borrowed_items.length > 0 ? (
+                          selectedBorrowing.borrowed_items.map((item, index) => (
+                            <p key={index} className="text-gray-900 font-semibold bg-white rounded px-2 py-1 border border-purple-200">
+                              #{item.serial_number || '-'} ({item.item_code || 'N/A'})
+                            </p>
+                          ))
+                        ) : (
+                          <p className="text-gray-900 font-semibold">
+                            ไม่มีข้อมูลรายการอุปกรณ์
+                          </p>
+                        )}
+                      </div>
                     </div>
                     {selectedBorrowing.model && (
                       <div>
@@ -886,8 +993,8 @@ const BorrowingManagement = () => {
                       <p className="text-gray-900 font-semibold">{formatDateTime(selectedBorrowing.borrow_datetime || selectedBorrowing.borrow_date)}</p>
                     </div>
                     <div>
-                      <span className="text-gray-600 text-sm">ครบกำหนด</span>
-                      <p className="text-gray-900 font-semibold">{formatDate(selectedBorrowing.expected_return_date)}</p>
+                      <span className="text-gray-600 text-sm">ครบกำหนดคืน</span>
+                      <p className="text-gray-900 font-semibold">{formatDateTime(selectedBorrowing.expected_return_date)}</p>
                     </div>
                     {selectedBorrowing.actual_return_date && (
                       <div>
@@ -959,10 +1066,10 @@ const BorrowingManagement = () => {
 
       {/* Approve Confirmation Modal */}
       {isApproveModalOpen && approveBorrowing && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4">
+          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-full sm:max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-6 rounded-t-2xl">
+            <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-4 sm:p-6 rounded-t-xl sm:rounded-t-2xl">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
                   <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
@@ -1090,10 +1197,10 @@ const BorrowingManagement = () => {
 
       {/* Reject Modal */}
       {isRejectModalOpen && rejectBorrowing && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4">
+          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-full sm:max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
             {/* Header */}
-            <div className="bg-gradient-to-r from-red-500 to-rose-600 p-6 rounded-t-2xl">
+            <div className="bg-gradient-to-r from-red-500 to-rose-600 p-4 sm:p-6 rounded-t-xl sm:rounded-t-2xl">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
                   <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">

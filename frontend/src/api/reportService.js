@@ -3,7 +3,7 @@ import api from './api';
 /**
  * ดาวน์โหลดรายงาน PDF สำหรับ Admin
  */
-export const downloadAdminReportPDF = async (dateRange = '30days', startDate = null, endDate = null) => {
+export const downloadAdminReportPDF = async (dateRange = '30days', startDate = null, endDate = null, options = {}) => {
   let url = '/admin/reports/export/pdf';
   const params = new URLSearchParams();
   
@@ -12,6 +12,16 @@ export const downloadAdminReportPDF = async (dateRange = '30days', startDate = n
     params.append('endDate', endDate);
   } else if (dateRange) {
     params.append('dateRange', dateRange);
+  }
+
+  if (options.equipmentPeriod) {
+    params.append('equipmentPeriod', options.equipmentPeriod);
+  }
+  if (options.creditPeriod) {
+    params.append('creditPeriod', options.creditPeriod);
+  }
+  if (options.disbursementPeriod) {
+    params.append('disbursementPeriod', options.disbursementPeriod);
   }
   
   const response = await api.get(`${url}?${params.toString()}`, {
@@ -23,7 +33,7 @@ export const downloadAdminReportPDF = async (dateRange = '30days', startDate = n
 /**
  * ดาวน์โหลดรายงาน Excel สำหรับ Admin
  */
-export const downloadAdminReportExcel = async (dateRange = '30days', startDate = null, endDate = null) => {
+export const downloadAdminReportExcel = async (dateRange = '30days', startDate = null, endDate = null, options = {}) => {
   let url = '/admin/reports/export/excel';
   const params = new URLSearchParams();
   
@@ -32,6 +42,16 @@ export const downloadAdminReportExcel = async (dateRange = '30days', startDate =
     params.append('endDate', endDate);
   } else if (dateRange) {
     params.append('dateRange', dateRange);
+  }
+
+  if (options.equipmentPeriod) {
+    params.append('equipmentPeriod', options.equipmentPeriod);
+  }
+  if (options.creditPeriod) {
+    params.append('creditPeriod', options.creditPeriod);
+  }
+  if (options.disbursementPeriod) {
+    params.append('disbursementPeriod', options.disbursementPeriod);
   }
   
   const response = await api.get(`${url}?${params.toString()}`, {

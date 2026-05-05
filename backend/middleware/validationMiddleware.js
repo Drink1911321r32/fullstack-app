@@ -27,8 +27,14 @@ const borrowingValidation = {
     body('equipment_id').isInt({ min: 1 }).withMessage('equipment_id ต้องเป็นตัวเลขบวก'),
     body('quantity_borrowed').optional().isInt({ min: 1, max: 100 }).withMessage('จำนวนต้องอยู่ระหว่าง 1-100'),
     body('expected_return_date').isISO8601().withMessage('วันที่ไม่ถูกต้อง'),
-    body('purpose').optional().isLength({ max: 500 }).withMessage('วัตถุประสงค์ยาวเกินไป'),
-    body('location').optional().isLength({ max: 255 }).withMessage('สถานที่ยาวเกินไป'),
+    body('purpose')
+      .optional()
+      .isLength({ max: 500 }).withMessage('วัตถุประสงค์ยาวเกินไป')
+      .matches(/^[ก-๙\s]+$/).withMessage('วัตถุประสงค์ต้องเป็นภาษาไทยเท่านั้น ห้ามมีอักขระพิเศษ'),
+    body('location')
+      .optional()
+      .isLength({ max: 255 }).withMessage('สถานที่ยาวเกินไป')
+      .matches(/^[ก-๙a-zA-Z0-9\s\-/()]+$/).withMessage('สถานที่มีอักขระที่ไม่ถูกต้อง'),
     validate
   ],
   
@@ -44,8 +50,14 @@ const borrowingValidation = {
  */
 const equipmentValidation = {
   create: [
-    body('equipment_name').trim().isLength({ min: 2, max: 255 }).withMessage('ชื่ออุปกรณ์ต้องมี 2-255 ตัวอักษร'),
-    body('model').optional().isLength({ max: 255 }).withMessage('รุ่นยาวเกินไป'),
+    body('equipment_name')
+      .trim()
+      .isLength({ min: 2, max: 255 }).withMessage('ชื่ออุปกรณ์ต้องมี 2-255 ตัวอักษร')
+      .matches(/^[ก-๙\s\-]+$/).withMessage('ชื่ออุปกรณ์ต้องเป็นภาษาไทยเท่านั้น สามารถใช้ - ได้ แต่ห้ามใส่ตัวเลข'),
+    body('model')
+      .optional()
+      .isLength({ max: 255 }).withMessage('รุ่นยาวเกินไป')
+      .matches(/^[ก-๙a-zA-Z0-9\s\-]+$/).withMessage('รุ่นสามารถใช้ภาษาไทย อังกฤษ ตัวเลข และ - เท่านั้น'),
     body('type_id').isInt({ min: 1 }).withMessage('ต้องระบุประเภทอุปกรณ์'),
     body('credit').optional().isFloat({ min: 0, max: 10000 }).withMessage('เครดิตต้องอยู่ระหว่าง 0-10000'),
     body('quantity').optional().isInt({ min: 1, max: 10000 }).withMessage('จำนวนต้องอยู่ระหว่าง 1-10000'),
@@ -54,7 +66,14 @@ const equipmentValidation = {
   
   update: [
     param('id').isInt({ min: 1 }).withMessage('ID ไม่ถูกต้อง'),
-    body('equipment_name').optional().trim().isLength({ min: 2, max: 255 }),
+    body('equipment_name')
+      .optional()
+      .trim()
+      .isLength({ min: 2, max: 255 })
+      .matches(/^[ก-๙\s\-]+$/).withMessage('ชื่ออุปกรณ์ต้องเป็นภาษาไทยเท่านั้น สามารถใช้ - ได้ แต่ห้ามใส่ตัวเลข'),
+    body('model')
+      .optional()
+      .matches(/^[ก-๙a-zA-Z0-9\s\-]+$/).withMessage('รุ่นสามารถใช้ภาษาไทย อังกฤษ ตัวเลข และ - เท่านั้น'),
     body('credit').optional().isFloat({ min: 0, max: 10000 }),
     body('quantity').optional().isInt({ min: 0, max: 10000 }),
     validate
@@ -82,7 +101,11 @@ const returnValidation = {
 const userValidation = {
   create: [
     body('email').isEmail().normalizeEmail().withMessage('อีเมลไม่ถูกต้อง'),
-    body('password').isLength({ min: 6, max: 100 }).withMessage('รหัสผ่านต้องมี 6-100 ตัวอักษร'),
+    body('password')
+      .isLength({ min: 8 })
+      .withMessage('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
+      .matches(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/)
+      .withMessage('รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น'),
     body('first_name').trim().isLength({ min: 2, max: 50 }).withMessage('ชื่อต้องมี 2-50 ตัวอักษร'),
     body('last_name').trim().isLength({ min: 2, max: 50 }).withMessage('นามสกุลต้องมี 2-50 ตัวอักษร'),
     body('credit').optional().isInt({ min: -10000, max: 10000 }).withMessage('เครดิตต้องอยู่ระหว่าง -10000 ถึง 10000'),

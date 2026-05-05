@@ -6,7 +6,8 @@ const fs = require('fs');
 // ตั้งค่า Multer สำหรับอัปโหลดรูปภาพ
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '../../uploads/profiles');
+    // ใช้ absolute path ที่ nginx serve
+    const uploadDir = '/var/www/cbb/uploads/profiles';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -19,21 +20,21 @@ const storage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|gif/;
+  const allowedTypes = /jpeg|jpg|png|gif|webp|bmp|tiff|tif|svg|heic|heif|avif/;
   const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
+  const mimetype = /image\/.*/i.test(file.mimetype);
 
   if (mimetype && extname) {
     return cb(null, true);
   } else {
-    cb(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPEG, PNG, GIF)'));
+    cb(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPEG, PNG, GIF, WebP, BMP, TIFF, SVG, HEIC, HEIF, AVIF)'));
   }
 };
 
 const uploadProfileImage = multer({
   storage: storage,
   fileFilter: fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 } // 5MB
+  limits: { fileSize: 20 * 1024 * 1024 } // 20MB
 });
 
 /**
@@ -42,7 +43,8 @@ const uploadProfileImage = multer({
 const deleteProfileImageFile = (imagePath) => {
   if (!imagePath) return;
   
-  const fullPath = path.join(__dirname, '..', '..', imagePath);
+  // ใช้ absolute path เพราะไฟล์เก็บที่ /var/www/cbb/uploads/
+  const fullPath = `/var/www/cbb${imagePath}`;
   if (fs.existsSync(fullPath)) {
     fs.unlinkSync(fullPath);
   }

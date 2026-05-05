@@ -50,17 +50,28 @@ const AdminLayout = () => {
   }, []);
 
   useEffect(() => {
-    const userData = localStorage.getItem(STORAGE_KEYS.USER);
-    if (userData) {
-      try {
-        setUser(JSON.parse(userData));
-      } catch (error) {
-        console.error('Error parsing user data:', error);
+    const loadUserData = () => {
+      const userData = localStorage.getItem(STORAGE_KEYS.USER);
+      if (userData) {
+        try {
+          setUser(JSON.parse(userData));
+        } catch (error) {
+          console.error('Error parsing user data:', error);
+        }
+      } else {
+        navigate('/login');
       }
-    } else {
-      navigate('/login');
-    }
-  }, [navigate]);
+    };
+
+    loadUserData();
+
+    // Listen for storage changes (when profile is updated)
+    window.addEventListener('storage', loadUserData);
+    
+    return () => {
+      window.removeEventListener('storage', loadUserData);
+    };
+  }, [navigate, location.pathname]); // Re-check when route changes
 
   const handleLogout = () => {
     setIsLogoutModalOpen(true);
@@ -84,8 +95,8 @@ const AdminLayout = () => {
   const getPageTitle = () => {
     const path = location.pathname;
     const titles = {
-      '/admin': 'แดชบอร์ด',
-      '/admin/dashboard': 'แดชบอร์ด',
+      '/admin': 'หน้าหลัก',
+      '/admin/dashboard': 'หน้าหลัก',
       '/admin/users': 'จัดการผู้ใช้งาน',
       '/admin/faculties-majors': 'จัดการคณะและสาขา',
       '/admin/inventory': 'คลังอุปกรณ์',
@@ -132,10 +143,19 @@ const AdminLayout = () => {
   };
 
   const toggleMenu = (menuKey) => {
-    setExpandedMenus(prev => ({
-      ...prev,
-      [menuKey]: !prev[menuKey]
-    }));
+    setExpandedMenus(prev => {
+      // ถ้าเมนูที่กดอยู่ในสถานะเปิดอยู่แล้ว ให้ปิดมัน
+      if (prev[menuKey]) {
+        return {
+          ...prev,
+          [menuKey]: false
+        };
+      }
+      // ถ้าเมนูที่กดยังปิดอยู่ ให้ปิดเมนูอื่นทั้งหมดแล้วเปิดเฉพาะเมนูที่กด
+      return {
+        [menuKey]: true
+      };
+    });
   };
 
   const isMenuExpanded = (menuKey) => {
@@ -144,7 +164,7 @@ const AdminLayout = () => {
 
   const menuItems = [
     // Dashboard
-    { path: '/admin/dashboard', icon: FiHome, label: 'แดชบอร์ด', type: 'single', color: 'blue' },
+    { path: '/admin/dashboard', icon: FiHome, label: 'หน้าหลัก', type: 'single', color: 'blue' },
     
     // การจัดการธุรกรรม
     { 
@@ -249,78 +269,78 @@ const AdminLayout = () => {
       {/* Sidebar */}
       <aside className={`fixed lg:static inset-y-0 left-0 z-50 lg:z-auto w-64 bg-gradient-to-b from-indigo-600 to-indigo-800 shadow-2xl transform ${
         isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } lg:translate-x-0 transition-transform duration-300 ease-in-out overflow-y-auto`}>
+      } lg:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col safe-area-top safe-area-bottom`}>
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between h-16 px-6 border-b border-indigo-500/30">
-          <h1 className="text-lg font-bold text-white">ระบบยืม-คืนและเบิกจ่าย</h1>
+        <div className="flex items-center justify-between h-14 sm:h-16 px-3 xs:px-4 sm:px-6 border-b border-indigo-500/30 flex-shrink-0">
+          <h1 className="text-xs xs:text-sm sm:text-base lg:text-lg font-bold text-white truncate">ระบบยืม-คืนและเบิกจ่าย</h1>
           {isMobileView && (
             <button 
               onClick={() => setIsSidebarOpen(false)} 
-              className="text-white focus:outline-none"
+              className="text-white focus:outline-none mobile-touch-target"
             >
-              <FiX className="h-6 w-6" />
+              <FiX className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
           )}
         </div>
 
         {/* Navigation Menu */}
-        <nav className="mt-6 px-4">
-          <div className="space-y-2">
+        <nav className="mt-3 sm:mt-6 px-2 xs:px-3 sm:px-4 flex-1 overflow-y-auto">
+          <div className="space-y-1 sm:space-y-2">
             {menuItems.map((item, index) => (
               <div key={item.path || item.key || index}>
                 {item.type === 'single' ? (
                   // Single Menu Item with Color Border
                   <Link
                     to={item.path}
-                    className={`flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-all duration-200 border-l-4 ${getColorClasses(item.color)} ${
+                    className={`flex items-center px-2 xs:px-3 sm:px-4 py-2 xs:py-2.5 sm:py-3 text-2xs xs:text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 border-l-4 ${getColorClasses(item.color)} ${
                       isActive(item.path)
                         ? 'bg-white text-indigo-700 shadow-md'
                         : 'text-white hover:bg-indigo-700/50 border-opacity-50'
-                    }`}
+                    } mobile-touch-target`}
                     onClick={() => isMobileView && setIsSidebarOpen(false)}
                   >
-                    <item.icon className={`mr-3 h-5 w-5 ${
+                    <item.icon className={`mr-2 xs:mr-2.5 sm:mr-3 h-4 w-4 xs:h-4.5 xs:w-4.5 sm:h-5 sm:w-5 ${
                       isActive(item.path) ? 'text-indigo-700' : 'text-indigo-200'
                     }`} />
-                    {item.label}
+                    <span className="truncate">{item.label}</span>
                   </Link>
                 ) : (
                   // Group Menu Item with Children and Color Border
                   <div className={`border-l-4 ${getColorClasses(item.color)} rounded-lg overflow-hidden bg-indigo-700/20`}>
                     <button
                       onClick={() => toggleMenu(item.key)}
-                      className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium transition-all duration-200 text-white hover:bg-indigo-700/50"
+                      className="w-full flex items-center justify-between px-2 xs:px-3 sm:px-4 py-2 xs:py-2.5 sm:py-3 text-2xs xs:text-xs sm:text-sm font-medium transition-all duration-200 text-white hover:bg-indigo-700/50 mobile-touch-target"
                     >
-                      <div className="flex items-center">
-                        <item.icon className="mr-3 h-5 w-5 text-indigo-200" />
-                        <span className="font-semibold">{item.label}</span>
+                      <div className="flex items-center min-w-0">
+                        <item.icon className="mr-2 xs:mr-2.5 sm:mr-3 h-4 w-4 xs:h-4.5 xs:w-4.5 sm:h-5 sm:w-5 text-indigo-200 flex-shrink-0" />
+                        <span className="font-semibold truncate">{item.label}</span>
                       </div>
                       {isMenuExpanded(item.key) ? (
-                        <FiChevronDown className="h-4 w-4 text-indigo-200" />
+                        <FiChevronDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-indigo-200 flex-shrink-0" />
                       ) : (
-                        <FiChevronRight className="h-4 w-4 text-indigo-200" />
+                        <FiChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-indigo-200 flex-shrink-0" />
                       )}
                     </button>
                     
                     {/* Submenu Items */}
                     {isMenuExpanded(item.key) && (
-                      <div className="bg-indigo-800/30 pb-2">
-                        <div className="ml-6 mr-2 space-y-1">
+                      <div className="bg-indigo-800/30 pb-1 sm:pb-2">
+                        <div className="ml-3 xs:ml-4 sm:ml-6 mr-1 xs:mr-1.5 sm:mr-2 space-y-0.5 sm:space-y-1">
                           {item.children.map((child) => (
                             <Link
                               key={child.path}
                               to={child.path}
-                              className={`flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
+                              className={`flex items-center px-2 xs:px-2.5 sm:px-3 py-1.5 xs:py-2 sm:py-2 text-2xs xs:text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 ${
                                 isActive(child.path)
                                   ? 'bg-white text-indigo-700 shadow-md'
                                   : 'text-white hover:bg-indigo-700/50'
-                              }`}
+                              } mobile-touch-target`}
                               onClick={() => isMobileView && setIsSidebarOpen(false)}
                             >
-                              <child.icon className={`mr-3 h-4 w-4 ${
+                              <child.icon className={`mr-2 xs:mr-2.5 sm:mr-3 h-3.5 w-3.5 xs:h-4 xs:w-4 sm:h-4 sm:w-4 ${
                                 isActive(child.path) ? 'text-indigo-700' : 'text-indigo-200'
                               }`} />
-                              {child.label}
+                              <span className="truncate">{child.label}</span>
                             </Link>
                           ))}
                         </div>
@@ -340,18 +360,26 @@ const AdminLayout = () => {
 
         {/* User Info in Sidebar (Mobile) */}
         {isMobileView && user && (
-          <div className="absolute bottom-0 w-full p-4 border-t border-indigo-500/30">
-            <div className="flex items-center space-x-3">
+          <div className="p-2 xs:p-3 sm:p-4 border-t border-indigo-500/30 flex-shrink-0 bg-gradient-to-b from-indigo-800 to-indigo-900">
+            <div className="flex items-center space-x-2 xs:space-x-2.5 sm:space-x-3">
               <div className="flex-shrink-0">
-                <div className="w-10 h-10 rounded-full bg-indigo-400 flex items-center justify-center text-white font-bold">
-                  {user.first_name?.charAt(0).toUpperCase() || 'A'}
-                </div>
+                {user.profile_image ? (
+                  <img 
+                    src={user.profile_image}
+                    alt="Profile" 
+                    className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 rounded-full object-cover border-2 border-indigo-400"
+                  />
+                ) : (
+                  <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 rounded-full bg-indigo-400 flex items-center justify-center text-white font-bold text-xs xs:text-sm">
+                    {user.first_name?.charAt(0).toUpperCase() || 'A'}
+                  </div>
+                )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white truncate">
+                <p className="text-2xs xs:text-xs sm:text-sm font-medium text-white truncate">
                   {user.first_name} {user.last_name}
                 </p>
-                <p className="text-xs text-indigo-200 truncate">ผู้ดูแลระบบ</p>
+                <p className="text-3xs xs:text-2xs sm:text-xs text-indigo-200 truncate">ผู้ดูแลระบบ</p>
               </div>
             </div>
           </div>
@@ -361,24 +389,24 @@ const AdminLayout = () => {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Navigation Bar */}
-        <header className="bg-white shadow-sm z-10">
-          <div className="flex items-center justify-between h-16 px-4 lg:px-6">
+        <header className="bg-white shadow-sm z-10 safe-area-top">
+          <div className="flex items-center justify-between h-14 xs:h-15 sm:h-16 px-3 xs:px-4 sm:px-4 lg:px-6">
             {/* Left: Menu Button & Page Title */}
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 xs:space-x-3 sm:space-x-4 min-w-0">
               <button
                 onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                className="text-gray-500 hover:text-gray-700 focus:outline-none lg:hidden"
+                className="text-gray-500 hover:text-gray-700 focus:outline-none lg:hidden mobile-touch-target"
               >
-                <FiMenu className="h-6 w-6" />
+                <FiMenu className="h-5 w-5 xs:h-5.5 xs:w-5.5 sm:h-6 sm:w-6" />
               </button>
-              <div>
-                <h2 className="text-xl font-bold text-gray-800">{getPageTitle()}</h2>
-                <p className="text-xs text-gray-500">{getPageSubtitle()}</p>
+              <div className="min-w-0">
+                <h2 className="text-sm xs:text-base sm:text-lg lg:text-xl font-bold text-gray-800 truncate">{getPageTitle()}</h2>
+                <p className="text-2xs xs:text-xs sm:text-xs text-gray-500 truncate hidden xs:block">{getPageSubtitle()}</p>
               </div>
             </div>
 
             {/* Right: Notifications & User Menu */}
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 xs:space-x-3 sm:space-x-4">
               {/* Notifications */}
               <NotificationBadge />
 
@@ -387,44 +415,52 @@ const AdminLayout = () => {
                 <div className="relative" ref={dropdownRef}>
                   <button
                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                    className="flex items-center space-x-3 focus:outline-none"
+                    className="flex items-center space-x-2 sm:space-x-3 focus:outline-none mobile-touch-target"
                   >
                     <div className="hidden md:block text-right">
-                      <p className="text-sm font-medium text-gray-700">
+                      <p className="text-xs sm:text-sm font-medium text-gray-700 truncate max-w-[120px] lg:max-w-none">
                         {user.first_name} {user.last_name}
                       </p>
-                      <p className="text-xs text-gray-500">ผู้ดูแลระบบ</p>
+                      <p className="text-2xs sm:text-xs text-gray-500">ผู้ดูแลระบบ</p>
                     </div>
-                    <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold">
-                      {user.first_name?.charAt(0).toUpperCase() || 'A'}
-                    </div>
+                    {user.profile_image ? (
+                      <img 
+                        src={user.profile_image}
+                        alt="Profile" 
+                        className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 rounded-full object-cover border-2 border-indigo-600"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 xs:w-9 xs:h-9 sm:w-10 sm:h-10 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-xs xs:text-sm">
+                        {user.first_name?.charAt(0).toUpperCase() || 'A'}
+                      </div>
+                    )}
                   </button>
 
                   {/* Dropdown Menu */}
                   {isDropdownOpen && (
-                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 border border-gray-200">
+                    <div className="absolute right-0 mt-2 w-44 xs:w-48 bg-white rounded-lg sm:rounded-xl shadow-lg py-1 sm:py-2 border border-gray-200 z-50">
                       <Link
                         to="/admin/profile"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="flex items-center px-3 xs:px-4 py-2 text-2xs xs:text-xs sm:text-sm text-gray-700 hover:bg-gray-100 mobile-touch-target"
                         onClick={() => setIsDropdownOpen(false)}
                       >
-                        <FiUser className="mr-3 h-4 w-4" />
+                        <FiUser className="mr-2 xs:mr-3 h-3.5 w-3.5 xs:h-4 xs:w-4" />
                         โปรไฟล์
                       </Link>
                       <Link
                         to="/admin/settings"
-                        className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="flex items-center px-3 xs:px-4 py-2 text-2xs xs:text-xs sm:text-sm text-gray-700 hover:bg-gray-100 mobile-touch-target"
                         onClick={() => setIsDropdownOpen(false)}
                       >
-                        <FiSettings className="mr-3 h-4 w-4" />
+                        <FiSettings className="mr-2 xs:mr-3 h-3.5 w-3.5 xs:h-4 xs:w-4" />
                         ตั้งค่า
                       </Link>
-                      <hr className="my-2" />
+                      <hr className="my-1 sm:my-2" />
                       <button
                         onClick={handleLogout}
-                        className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                        className="flex items-center w-full px-3 xs:px-4 py-2 text-2xs xs:text-xs sm:text-sm text-red-600 hover:bg-red-50 mobile-touch-target"
                       >
-                        <FiLogOut className="mr-3 h-4 w-4" />
+                        <FiLogOut className="mr-2 xs:mr-3 h-3.5 w-3.5 xs:h-4 xs:w-4" />
                         ออกจากระบบ
                       </button>
                     </div>
@@ -436,7 +472,7 @@ const AdminLayout = () => {
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto bg-gray-50 p-4 lg:p-6">
+        <main className="flex-1 overflow-y-auto bg-gray-50 p-2 xs:p-3 sm:p-4 lg:p-6 safe-area-bottom">
           <Outlet />
         </main>
       </div>

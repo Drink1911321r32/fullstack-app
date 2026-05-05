@@ -3,6 +3,38 @@ const router = express.Router();
 const borrowingController = require('../../controllers/borrowingController');
 const borrowingByItemsController = require('../../controllers/borrowingByItemsController');
 const { verifyToken, isAdmin } = require('../../middleware/authMiddleware');
+const jwt = require('jsonwebtoken');
+
+// Middleware for SSE authentication via query string
+const verifyTokenSSE = (req, res, next) => {
+  try {
+    const token = req.query.token;
+    
+    if (!token) {
+      return res.status(401).json({ 
+        success: false, 
+        message: 'ไม่พบ Token การยืนยันตัวตน' 
+      });
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = decoded;
+    next();
+  } catch (error) {
+    console.error('Token verification failed:', error);
+    return res.status(401).json({ 
+      success: false, 
+      message: 'Token ไม่ถูกต้องหรือหมดอายุ' 
+    });
+  }
+};
+
+/**
+ * @route   GET /api/borrowing/stream
+ * @desc    SSE endpoint สำหรับ real-time borrowing updates
+ * @access  Admin (with token in query string)
+ */
+router.get('/stream', verifyTokenSSE, borrowingController.streamBorrowingUpdates);
 
 // User Routes - ต้อง login
 router.use(verifyToken);

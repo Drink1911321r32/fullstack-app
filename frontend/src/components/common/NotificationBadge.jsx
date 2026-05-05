@@ -39,15 +39,24 @@ const NotificationBadge = () => {
   };
 
   const formatTime = (timestamp) => {
-    const now = new Date();
-    const diff = now - new Date(timestamp);
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
+    if (!timestamp) return 'เมื่อสักครู่';
     
-    if (minutes < 1) return 'เมื่อสักครู่';
-    if (minutes < 60) return `${minutes} นาทีที่แล้ว`;
-    if (hours < 24) return `${hours} ชั่วโมงที่แล้ว`;
-    return new Date(timestamp).toLocaleDateString('th-TH', { month: 'short', day: 'numeric' });
+    try {
+      const date = new Date(timestamp);
+      if (isNaN(date.getTime())) return 'เมื่อสักครู่';
+      
+      const now = new Date();
+      const diff = now - date;
+      const minutes = Math.floor(diff / 60000);
+      const hours = Math.floor(diff / 3600000);
+      
+      if (minutes < 1) return 'เมื่อสักครู่';
+      if (minutes < 60) return `${minutes} นาทีที่แล้ว`;
+      if (hours < 24) return `${hours} ชั่วโมงที่แล้ว`;
+      return date.toLocaleDateString('th-TH', { month: 'short', day: 'numeric' });
+    } catch (error) {
+      return 'เมื่อสักครู่';
+    }
   };
 
   const getUserRole = () => {
@@ -79,7 +88,7 @@ const NotificationBadge = () => {
             className="fixed inset-0 z-10" 
             onClick={() => setShowDropdown(false)}
           />
-          <div className="absolute right-0 mt-2 w-96 bg-white rounded-xl shadow-2xl border border-gray-200 z-20 max-h-[500px] overflow-hidden flex flex-col"
+          <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-auto mt-0 sm:mt-2 w-auto sm:w-96 max-w-md bg-white rounded-xl shadow-2xl border border-gray-200 z-20 max-h-[70vh] sm:max-h-[500px] overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -123,17 +132,17 @@ const NotificationBadge = () => {
                           <p className={`text-sm font-semibold ${
                             !notification.is_read ? 'text-gray-900' : 'text-gray-700'
                           }`}>
-                            {notification.title}
+                            {notification.title || 'การแจ้งเตือน'}
                           </p>
                           {!notification.is_read && (
                             <div className="w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" />
                           )}
                         </div>
                         <p className="text-xs text-gray-600 mt-1">
-                          {notification.message}
+                          {notification.message || 'มีการแจ้งเตือนใหม่'}
                         </p>
                         <p className="text-xs text-gray-400 mt-1">
-                          {formatTime(notification.created_at)}
+                          {notification.created_at ? formatTime(notification.created_at) : 'เมื่อสักครู่'}
                         </p>
                       </div>
                     </div>
@@ -162,7 +171,7 @@ const NotificationBadge = () => {
                   e.preventDefault();
                   e.stopPropagation();
                   const path = getNotificationsPath();
-                  console.log('🔔 Navigating to:', path);
+                  // console.log('🔔 Navigating to:', path);
                   setShowDropdown(false);
                   // Force navigation
                   window.location.href = path;

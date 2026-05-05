@@ -14,55 +14,51 @@ import Loading from '../common/Loading';
 
 const StatCard = ({ title, value, icon: Icon, gradient, trend, trendValue, subtitle, delay = 0 }) => (
   <div
-    className={`relative overflow-hidden rounded-xl sm:rounded-2xl md:rounded-3xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl md:shadow-2xl hover:shadow-2xl sm:hover:shadow-3xl hover:scale-105 transition-all duration-500 transform hover:-translate-y-2 ${gradient} animate-fadeInUp`}
+    className={`relative overflow-hidden rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-md sm:shadow-lg md:shadow-xl hover:shadow-lg sm:hover:shadow-xl md:hover:shadow-2xl transition-all duration-300 ${gradient}`}
     style={{ animationDelay: `${delay}ms` }}
   >
-    <div className="relative z-10">
-      <div className="flex items-center justify-between mb-2 sm:mb-3 md:mb-4">
-        <div className="p-2 sm:p-2.5 md:p-3 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-xl md:rounded-2xl hover:bg-white/30 transition-all duration-300 group">
-          <Icon className="h-5 w-5 sm:h-6 sm:w-6 md:h-8 md:w-8 group-hover:scale-110 transition-transform duration-300" />
+    <div className="relative z-10 flex flex-col h-full">
+      <div className="flex items-start justify-between mb-2 sm:mb-3">
+        <div className="p-1.5 sm:p-2 md:p-2.5 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-lg md:rounded-xl">
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
         </div>
         {trend && (
-          <div className={`flex items-center space-x-1 px-2 py-1 sm:px-3 sm:py-1.5 md:px-4 md:py-2 rounded-full text-xs font-bold shadow-lg animate-pulse ${trend === 'up' ? 'bg-green-400/40 backdrop-blur-sm' : 'bg-red-400/40 backdrop-blur-sm'
-            }`}>
-            {trend === 'up' ? <FiArrowUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 animate-bounce" /> : <FiArrowDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 animate-bounce" />}
-            <span className="hidden sm:inline">{trendValue}</span>
+          <div className={`flex items-center space-x-0.5 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full text-xs font-bold ${trend === 'up' ? 'bg-green-400/40' : 'bg-red-400/40'}`}>
+            {trend === 'up' ? <FiArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : <FiArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
+            <span className="hidden sm:inline text-xs">{trendValue}</span>
           </div>
         )}
       </div>
-      <p className="text-xs sm:text-sm font-semibold text-white/90 mb-1 sm:mb-2 tracking-wide uppercase">{title}</p>
-      <p className="text-2xl sm:text-3xl md:text-4xl font-black mb-2 sm:mb-3 tracking-tight">{value}</p>
-      {subtitle && <p className="text-xs sm:text-sm text-white/80 font-medium">{subtitle}</p>}
+      <p className="text-2xs sm:text-xs font-semibold text-white/90 mb-1 tracking-wide uppercase line-clamp-2">{title}</p>
+      <p className="text-lg sm:text-2xl md:text-3xl font-black tracking-tight leading-tight mb-1 sm:mb-2">{value}</p>
+      {subtitle && <p className="text-2xs sm:text-xs text-white/80 font-medium line-clamp-1">{subtitle}</p>}
     </div>
-    <div className="absolute top-0 right-0 -mt-6 -mr-6 h-40 w-40 rounded-full bg-white/10 blur-3xl animate-pulse"></div>
-    <div className="absolute bottom-0 left-0 -mb-6 -ml-6 h-32 w-32 rounded-full bg-white/10 blur-2xl"></div>
-    <div className="absolute inset-0 bg-gradient-to-tr from-white/5 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-500"></div>
+    <div className="absolute top-0 right-0 -mt-8 -mr-8 h-24 w-24 rounded-full bg-white/10 blur-2xl"></div>
   </div>
 );
 
 const ActivityChart = ({ data }) => {
-  const maxValue = Math.max(...data.map(d => d.value));
+  const maxValue = Math.max(...data.map(d => d.value), 1);
 
   return (
-    <div className="flex items-end justify-between space-x-3 h-48">
+    <div className="flex items-end justify-between space-x-1.5 sm:space-x-2 md:space-x-3 h-32 sm:h-40 md:h-48">
       {data.map((item, index) => (
-        <div key={index} className="flex-1 flex flex-col items-center group">
-          <div className="relative w-full">
+        <div key={index} className="flex-1 flex flex-col items-center group h-full justify-end">
+          <div className="relative w-full h-full flex items-end">
             <div
-              className="w-full bg-gradient-to-t from-indigo-600 via-indigo-500 to-indigo-400 rounded-t-2xl transition-all duration-700 hover:from-indigo-700 hover:via-indigo-600 hover:to-indigo-500 shadow-lg group-hover:shadow-2xl cursor-pointer transform group-hover:scale-105"
+              className="w-full bg-gradient-to-t from-indigo-600 via-indigo-500 to-indigo-400 rounded-t-lg sm:rounded-t-xl transition-all duration-300 hover:from-indigo-700 hover:via-indigo-600 hover:to-indigo-500 shadow-md hover:shadow-lg cursor-pointer min-h-6"
               style={{
-                height: `${(item.value / maxValue) * 180}px`,
-                animationDelay: `${index * 100}ms`
+                height: `${Math.max((item.value / maxValue) * 100, 5)}%`,
               }}
             >
-              <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div className="bg-gray-900 text-white px-3 py-1 rounded-lg text-xs font-bold shadow-xl">
+              <div className="absolute -top-6 sm:-top-7 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+                <div className="bg-gray-900 text-white px-2 py-0.5 rounded-md text-xs font-bold shadow-lg whitespace-nowrap">
                   {item.value}
                 </div>
               </div>
             </div>
           </div>
-          <span className="text-sm font-bold text-gray-700 mt-3 group-hover:text-indigo-600 transition-colors">{item.label}</span>
+          <span className="text-2xs sm:text-xs font-bold text-gray-700 mt-2 group-hover:text-indigo-600 transition-colors text-center leading-tight">{item.label}</span>
         </div>
       ))}
     </div>
@@ -70,26 +66,25 @@ const ActivityChart = ({ data }) => {
 };
 
 const RecentActivity = ({ activities }) => (
-  <div className="space-y-2">
+  <div className="space-y-1.5 sm:space-y-2">
     {activities.slice(0, 4).map((activity, index) => (
       <div
         key={index}
-        className="flex items-center justify-between p-2 sm:p-3 bg-gray-50 rounded-lg sm:rounded-xl border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50/50 transition-all duration-200 cursor-pointer group"
+        className="flex items-center justify-between p-2 sm:p-2.5 bg-gray-50 rounded-lg border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50/30 transition-all duration-200 gap-2"
       >
         <div className="flex items-center flex-1 min-w-0">
-          <div className={`p-1.5 sm:p-2 rounded-lg ${activity.color} mr-2 sm:mr-3 flex-shrink-0`}>
-            <activity.icon className="h-3 w-3 sm:h-4 sm:w-4 text-white" />
+          <div className={`p-1.5 rounded-lg ${activity.color} flex-shrink-0`}>
+            <activity.icon className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-white" />
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 ml-2">
             <p className="text-xs sm:text-sm font-semibold text-gray-800 truncate">{activity.user}</p>
-            <p className="text-xs text-gray-500 truncate">{activity.action}</p>
+            <p className="text-2xs sm:text-xs text-gray-500 truncate">{activity.action}</p>
           </div>
         </div>
-        <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0 ml-2 sm:ml-3">
-          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${activity.statusColor}`}>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full text-2xs sm:text-xs font-medium whitespace-nowrap ${activity.statusColor}`}>
             {activity.status}
           </span>
-          <span className="text-xs text-gray-400 hidden sm:block">{activity.time}</span>
         </div>
       </div>
     ))}
@@ -140,17 +135,39 @@ const Dashboard = () => {
 
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
     let eventSource = null;
+    let reconnectAttempts = 0;
+    let reconnectTimer = null;
+    const MAX_RECONNECT_ATTEMPTS = 5;
+    const RECONNECT_DELAY = 5000;
 
     const connectSSE = () => {
       try {
+        // ปิด connection เดิมก่อน (ถ้ามี)
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+
+        // ถ้าเกินจำนวนครั้งที่กำหนด ให้หยุด
+        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+          return;
+        }
+
         // SSE ไม่รองรับ custom headers ต้องส่ง token ผ่าน query string
-        eventSource = new EventSource(`${API_URL}/api/admin/dashboard/stream?token=${token}`);
+        eventSource = new EventSource(`${API_URL}/api/admin/dashboard/stream?token=${token}`, {
+          withCredentials: false
+        });
+
+        eventSource.onopen = () => {
+          reconnectAttempts = 0; // Reset counter on successful connection
+        };
 
         eventSource.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
 
             if (data.type === 'connected') {
+              // Connection acknowledged
             } else if (data.type === 'stats-update') {
               // อัพเดต stats ทันทีเมื่อได้รับข้อมูลใหม่
               setStats(prevStats => ({
@@ -163,18 +180,32 @@ const Dashboard = () => {
               setLastUpdated(new Date());
             }
           } catch (error) {
-            console.error('Error parsing SSE message:', error);
+            // Silent error handling
           }
         };
 
         eventSource.onerror = (error) => {
-          console.warn('⚠️ Dashboard SSE disconnected, will retry...', error.type);
-          eventSource?.close();
+          if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
 
-          // Reconnect after 5 seconds
-          setTimeout(() => {
-            connectSSE();
-          }, 5000);
+          // Clear existing timer
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+          }
+
+          // Increment attempts and retry
+          reconnectAttempts++;
+          
+          if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+            const delay = RECONNECT_DELAY * reconnectAttempts; // Exponential backoff
+            reconnectTimer = setTimeout(() => {
+              connectSSE();
+            }, delay);
+          } else {
+            console.error('❌ Dashboard SSE connection failed permanently. Please refresh the page.');
+          }
         };
       } catch (error) {
         console.error('Error creating Dashboard EventSource:', error);
@@ -185,6 +216,9 @@ const Dashboard = () => {
 
     // Cleanup
     return () => {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
       if (eventSource) {
         eventSource.close();
       }
@@ -316,7 +350,7 @@ const Dashboard = () => {
 
       return {
         user: `${activity.first_name || ''} ${activity.last_name || ''}`.trim() || 'ไม่ระบุชื่อ',
-        action: `${transactionTypeMap[activity.transaction_type] || activity.transaction_type} ${activity.equipment_name || 'อุปกรณ์'}${activity.quantity > 1 ? ` (${activity.quantity} ชิ้น)` : ''}`,
+        action: `${transactionTypeMap[activity.transaction_type] || activity.transaction_type} ${activity.equipment_name || 'อุปกรณ์'}${activity.quantity > 1 ? ` (${activity.quantity} ${activity.unit || 'ชิ้น'})` : ''}`,
         status: statusMap[activity.status] || activity.status,
         statusColor: statusColorMap[activity.status] || 'bg-gray-100 text-gray-800',
         time: timeAgo(activity.created_at),
@@ -390,93 +424,104 @@ const Dashboard = () => {
         }
       `}</style>
 
-      <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 md:space-y-8">
+      <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4 md:space-y-5">
         {/* Enhanced Header */}
-        <div className="header-decoration relative overflow-hidden bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-2xl sm:rounded-3xl shadow-xl sm:shadow-2xl p-4 sm:p-6 md:p-8 text-white">
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-start lg:items-center lg:justify-between gap-4 sm:gap-6">
-            <div className="flex-1">
-              <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black mb-2 sm:mb-3 tracking-tight">
-                แดชบอร์ดผู้ดูแลระบบ ✨
-              </h1>
-              <p className="text-indigo-100 text-sm sm:text-base lg:text-lg font-medium flex flex-wrap items-center gap-2">
-                <FiCalendar className="mr-2" />
+        <div className="header-decoration relative overflow-hidden bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-lg sm:rounded-xl md:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-6 text-white">
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2 mb-1 sm:mb-2">
+                <h1 className="text-lg sm:text-xl md:text-2xl font-bold truncate">
+                  แดชบอร์ดผู้ดูแลระบบ ✨
+                </h1>
+                {/* Mobile refresh button - ปุ่มรีเฟรชสำหรับมือถือ */}
+                <button
+                  onClick={handleRefresh}
+                  disabled={loading}
+                  className="lg:hidden p-1.5 bg-white/20 backdrop-blur-md text-white rounded-lg hover:bg-white/30 shadow-md transition-all disabled:opacity-50 flex-shrink-0"
+                >
+                  <FiRefreshCw className={`h-4 w-4 transition-transform duration-500 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+              <p className="text-indigo-100 text-2xs sm:text-xs lg:text-sm font-medium flex flex-wrap items-center gap-1 sm:gap-2">
+                <FiCalendar className="w-3 h-3" />
                 {currentTime.toLocaleDateString('th-TH', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
+                  weekday: 'short',
+                  month: 'short',
                   day: 'numeric'
                 })}
-                <span className="mx-3">•</span>
-                <FiClock className="mr-2" />
-                {currentTime.toLocaleTimeString('th-TH')}
+                <span className="mx-1">•</span>
+                <FiClock className="w-3 h-3" />
+                {currentTime.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
               </p>
-              <p className="text-indigo-200 text-xs sm:text-sm font-medium mt-1 sm:mt-2 flex items-center">
-                <FiRefreshCw className="mr-1 sm:mr-2 w-3 h-3 sm:w-4 sm:h-4" />
+              {/* ซ่อนข้อความอัพเดตทั้งมือถือและคอม แต่ยังทำงานอยู่ */}
+              <p className="hidden text-indigo-200 text-2xs sm:text-xs font-medium mt-0.5 items-center gap-1">
+                <FiRefreshCw className="w-2.5 h-2.5" />
                 {getLastUpdatedText()}
               </p>
             </div>
+            {/* Desktop refresh button - ปุ่มรีเฟรชสำหรับเดสก์ท็อป */}
             <button
               onClick={handleRefresh}
               disabled={loading}
-              className="px-4 py-2 sm:px-6 sm:py-3 bg-white/20 backdrop-blur-md text-white rounded-xl sm:rounded-2xl hover:bg-white/30 flex items-center shadow-lg sm:shadow-xl hover:shadow-xl sm:hover:shadow-2xl transition-all duration-300 group border border-white/30 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+              className="hidden lg:flex px-3 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-lg hover:bg-white/30 items-center gap-1 shadow-md text-xs font-semibold transition-all disabled:opacity-50 flex-shrink-0 w-fit"
             >
-              <FiRefreshCw className={`mr-1 sm:mr-2 h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-500 ${loading ? 'animate-spin' : 'group-hover:rotate-180'}`} />
-              <span className="text-sm sm:text-base font-bold whitespace-nowrap">{loading ? 'กำลังโหลด...' : 'รีเฟรช'}</span>
+              <FiRefreshCw className={`h-3 w-3 transition-transform duration-500 ${loading ? 'animate-spin' : ''}`} />
+              <span>{loading ? 'โหลด...' : 'รีเฟรช'}</span>
             </button>
           </div>
         </div>
 
         {/* สถิติภาพรวม */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-4">
           <StatCard
             title="ผู้ใช้งาน"
             value={stats.users.total_users || 0}
             icon={FiUsers}
-            gradient="bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700"
+            gradient="bg-gradient-to-br from-blue-500 to-blue-700"
             subtitle={`Admin: ${stats.users.total_admins || 0} | User: ${stats.users.total_regular_users || 0}`}
             delay={0}
           />
           <StatCard
-            title="จำนวนอุปกรณ์ทั้งหมด"
+            title="จำนวนอุปกรณ์"
             value={(stats.equipment.loan_quantity || 0) + (stats.equipment.disbursement_quantity || 0)}
             icon={FiPackage}
-            gradient="bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-700"
-            subtitle={`ประเภทยืม-คืน: ${(stats.equipment.loan_quantity || 0).toLocaleString()} ชิ้น | ประเภทเบิก-จ่าย: ${(stats.equipment.disbursement_quantity || 0).toLocaleString()} ชิ้น`}
+            gradient="bg-gradient-to-br from-indigo-500 to-indigo-700"
+            subtitle={`ยืม: ${(stats.equipment.loan_quantity || 0)} | เบิก: ${(stats.equipment.disbursement_quantity || 0)}`}
             delay={100}
           />
           <StatCard
-            title="อุปกรณ์พร้อมใช้งาน"
+            title="พร้อมใช้งาน"
             value={(stats.equipment.available_loan_quantity || 0) + (stats.equipment.available_disbursement_quantity || 0)}
             icon={FiCheckCircle}
-            gradient="bg-gradient-to-br from-teal-500 via-teal-600 to-teal-700"
-            subtitle={`ประเภทยืม-คืน: ${(stats.equipment.available_loan_quantity || 0).toLocaleString()} ชิ้น | ประเภทเบิก-จ่าย: ${(stats.equipment.available_disbursement_quantity || 0).toLocaleString()} ชิ้น`}
+            gradient="bg-gradient-to-br from-teal-500 to-teal-700"
+            subtitle={`ยืม: ${(stats.equipment.available_loan_quantity || 0)} | เบิก: ${(stats.equipment.available_disbursement_quantity || 0)}`}
             delay={200}
           />
           <StatCard
             title="เกินกำหนด"
             value={stats.borrowings.overdue_borrowings || 0}
             icon={FiAlertCircle}
-            gradient="bg-gradient-to-br from-red-500 via-red-600 to-red-700"
+            gradient="bg-gradient-to-br from-red-500 to-red-700"
             subtitle="ต้องติดตาม"
             delay={300}
           />
         </div>
 
         {/* สถิติการใช้งาน */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-4">
           <StatCard
             title="ถูกยืม"
             value={stats.equipment.borrowed_quantity || 0}
             icon={FiBox}
-            gradient="bg-gradient-to-br from-purple-500 via-purple-600 to-purple-700"
-            subtitle="ชิ้นอุปกรณ์ที่ถูกยืม"
+            gradient="bg-gradient-to-br from-purple-500 to-purple-700"
+            subtitle="ชิ้น"
             delay={0}
           />
           <StatCard
-            title="รายการยืม-คืน"
+            title="รายการยืม"
             value={stats.borrowings.active_borrowings || 0}
             icon={FiActivity}
-            gradient="bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700"
+            gradient="bg-gradient-to-br from-blue-500 to-blue-700"
             subtitle={`คืนแล้ว: ${stats.borrowings.returned_borrowings || 0}`}
             delay={100}
           />
@@ -484,7 +529,7 @@ const Dashboard = () => {
             title="การเบิกทั้งหมด"
             value={stats.disbursements.total_disbursements || 0}
             icon={FiShoppingBag}
-            gradient="bg-gradient-to-br from-green-500 via-green-600 to-green-700"
+            gradient="bg-gradient-to-br from-green-500 to-green-700"
             subtitle={`รออนุมัติ: ${stats.disbursements.pending_disbursements || 0}`}
             delay={200}
           />
@@ -492,147 +537,137 @@ const Dashboard = () => {
             title="รายการทั้งหมด"
             value={(stats.borrowings.total_borrowings || 0) + (stats.disbursements.total_disbursements || 0)}
             icon={FiActivity}
-            gradient="bg-gradient-to-br from-pink-500 via-pink-600 to-pink-700"
+            gradient="bg-gradient-to-br from-pink-500 to-pink-700"
             subtitle="ยืม + เบิก"
             delay={300}
           />
         </div>
 
         {/* Activity Chart Full Width */}
-        <div className="bg-white rounded-xl sm:rounded-2xl md:rounded-3xl shadow-lg sm:shadow-xl md:shadow-2xl p-3 sm:p-4 md:p-6 lg:p-8 border border-gray-100 hover:shadow-xl sm:hover:shadow-2xl md:hover:shadow-3xl transition-shadow duration-300">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4 md:mb-6 gap-2 sm:gap-3 md:gap-4">
-            <h3 className="text-base sm:text-lg md:text-xl lg:text-2xl font-black text-gray-800 flex items-center">
-              <div className="p-1.5 sm:p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg sm:rounded-xl mr-2 sm:mr-3">
-                <FiBarChart className="text-white w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+        <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl shadow-md sm:shadow-lg md:shadow-xl p-3 sm:p-4 md:p-6 border border-gray-100 hover:shadow-lg sm:hover:shadow-xl transition-shadow duration-300">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4 gap-2 sm:gap-3">
+            <h3 className="text-sm sm:text-base md:text-lg font-bold text-gray-800 flex items-center">
+              <div className="p-1.5 sm:p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg mr-2">
+                <FiBarChart className="text-white w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5" />
               </div>
-              กิจกรรมรายสัปดาห์
+              <span className="truncate">กิจกรรมรายสัปดาห์</span>
             </h3>
             <div className="flex gap-2 sm:gap-4">
               <div className="flex items-center gap-1 sm:gap-2">
-                <div className="w-2 h-2 sm:w-3 sm:h-3 bg-indigo-500 rounded-full"></div>
-                <span className="text-xs sm:text-sm text-gray-600 font-medium">จำนวนรายการ</span>
+                <div className="w-2 h-2 bg-indigo-500 rounded-full"></div>
+                <span className="text-2xs sm:text-xs text-gray-600 font-medium">จำนวนรายการ</span>
               </div>
             </div>
           </div>
           <ActivityChart data={weeklyData} />
-          <div className="mt-3 sm:mt-4 md:mt-6 pt-3 sm:pt-4 md:pt-6 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 md:gap-4">
-            <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
-              <p className="text-xs sm:text-sm text-gray-600 font-semibold">รวมทั้งหมด</p>
-              <p className="text-xl sm:text-2xl font-black text-indigo-600">
+          <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3">
+            <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-2 sm:p-3 rounded-lg sm:rounded-xl">
+              <p className="text-2xs sm:text-xs text-gray-600 font-semibold">รวมทั้งหมด</p>
+              <p className="text-lg sm:text-xl font-bold text-indigo-600 mt-1">
                 {weeklyData.length > 0
                   ? weeklyData.reduce((sum, d) => sum + d.value, 0)
                   : '0'}
               </p>
-              <p className="text-xs text-gray-500 mt-1">7 วันที่ผ่านมา</p>
+              <p className="text-2xs text-gray-500 mt-0.5">7 วันที่ผ่านมา</p>
             </div>
-            <div className="bg-gradient-to-br from-green-50 to-teal-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
-              <p className="text-xs sm:text-sm text-gray-600 font-semibold">เฉลี่ยต่อวัน</p>
-              <p className="text-xl sm:text-2xl font-black text-green-600">
-                {weeklyData.length > 0
-                  ? (weeklyData.reduce((sum, d) => sum + d.value, 0) / weeklyData.length).toFixed(1)
-                  : '0'}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">รายการ/วัน</p>
-            </div>
-            <div className="bg-gradient-to-br from-orange-50 to-orange-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
-              <p className="text-xs sm:text-sm text-gray-600 font-semibold">สูงสุด</p>
-              <p className="text-xl sm:text-2xl font-black text-orange-600">
+            <div className="bg-gradient-to-br from-orange-50 to-orange-50 p-2 sm:p-3 rounded-lg sm:rounded-xl">
+              <p className="text-2xs sm:text-xs text-gray-600 font-semibold">สูงสุด</p>
+              <p className="text-lg sm:text-xl font-bold text-orange-600 mt-1">
                 {weeklyData.length > 0
                   ? Math.max(...weeklyData.map(d => d.value))
                   : '0'}
               </p>
-              <p className="text-xs text-gray-500 mt-1">วันที่มีกิจกรรมสูงสุด</p>
+              <p className="text-2xs text-gray-500 mt-0.5">วันสูงสุด</p>
             </div>
           </div>
         </div>
 
         {/* Recent Activities */}
-        <div className="bg-white rounded-xl sm:rounded-2xl md:rounded-3xl shadow-lg sm:shadow-xl md:shadow-2xl p-3 sm:p-4 md:p-6 lg:p-8 border border-gray-100 hover:shadow-xl sm:hover:shadow-2xl md:hover:shadow-3xl transition-shadow duration-300">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4 md:mb-6 gap-2 sm:gap-3">
-            <h3 className="text-base sm:text-lg md:text-xl lg:text-2xl font-black text-gray-800 flex items-center">
-              <div className="p-1.5 sm:p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg sm:rounded-xl mr-2 sm:mr-3">
-                <FiActivity className="text-white w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+        <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl shadow-md sm:shadow-lg md:shadow-xl p-3 sm:p-4 md:p-6 border border-gray-100 hover:shadow-lg sm:hover:shadow-xl transition-shadow duration-300">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 sm:mb-4 gap-2 sm:gap-3">
+            <h3 className="text-sm sm:text-base md:text-lg font-bold text-gray-800 flex items-center">
+              <div className="p-1.5 sm:p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg mr-2">
+                <FiActivity className="text-white w-4 h-4 sm:w-4 sm:h-4 md:w-5 md:h-5" />
               </div>
-              กิจกรรมล่าสุด
+              <span className="truncate">กิจกรรมล่าสุด</span>
             </h3>
             <button
               onClick={() => navigate('/admin/borrowing')}
-              className="flex items-center text-indigo-600 hover:text-indigo-700 font-semibold group px-3 py-1.5 sm:px-4 sm:py-2 bg-indigo-50 hover:bg-indigo-100 rounded-lg sm:rounded-xl transition-all text-sm sm:text-base"
+              className="flex items-center text-indigo-600 hover:text-indigo-700 font-semibold text-xs sm:text-sm px-2 py-1 sm:px-3 sm:py-1.5 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-all whitespace-nowrap"
             >
-              <FiEye className="mr-1 sm:mr-2 w-4 h-4 sm:w-5 sm:h-5 group-hover:scale-110 transition-transform" />
-              <span className="hidden sm:inline">ดูทั้งหมด</span>
-              <span className="sm:hidden">ดูทั้งหมด</span>
+              <FiEye className="mr-1 w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              ดูทั้งหมด
             </button>
           </div>
           {recentActivities.length > 0 ? (
             <RecentActivity activities={recentActivities} />
           ) : (
-            <div className="text-center py-12">
-              <div className="inline-flex p-6 bg-gray-100 rounded-full mb-4">
-                <FiActivity className="h-12 w-12 text-gray-400" />
+            <div className="text-center py-8">
+              <div className="inline-flex p-4 bg-gray-100 rounded-full mb-3">
+                <FiActivity className="h-8 w-8 text-gray-400" />
               </div>
-              <p className="text-gray-500 font-medium">ยังไม่มีกิจกรรมในขณะนี้</p>
-              <p className="text-gray-400 text-sm mt-2">กิจกรรมการยืม-คืนจะแสดงที่นี่</p>
+              <p className="text-gray-500 font-medium text-sm">ยังไม่มีกิจกรรม</p>
+              <p className="text-gray-400 text-2xs mt-1">กิจกรรมการยืม-คืนจะแสดงที่นี่</p>
             </div>
           )}
         </div>
 
         {/* Quick Actions */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
           <button
             onClick={() => navigate('/admin/borrowing')}
-            className="relative overflow-hidden bg-gradient-to-br from-purple-500 to-purple-700 text-white rounded-xl sm:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-5 hover:shadow-xl sm:hover:shadow-2xl transition-all duration-300 transform hover:scale-105 group"
+            className="relative overflow-hidden bg-gradient-to-br from-purple-500 to-purple-700 text-white rounded-lg sm:rounded-xl shadow-md sm:shadow-lg p-3 sm:p-4 hover:shadow-lg sm:hover:shadow-xl transition-all duration-300 group"
           >
-            <div className="relative z-10">
-              <div className="p-2 sm:p-2.5 md:p-3 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-xl inline-flex mb-2 sm:mb-3 group-hover:bg-white/30 transition-all">
-                <FiBox className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
+            <div className="relative z-10 flex flex-col">
+              <div className="p-1.5 sm:p-2 bg-white/20 rounded-lg sm:rounded-lg inline-flex mb-2 group-hover:bg-white/30 transition-all w-fit">
+                <FiBox className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
-              <div className="text-sm sm:text-base md:text-lg font-black mb-1">การยืม-คืน</div>
-              <div className="text-xs text-purple-100 font-medium">จัดการรายการยืมคืน</div>
+              <div className="text-xs sm:text-sm font-bold mb-0.5 leading-tight text-left">ยืม-คืน</div>
+              <div className="text-2xs text-purple-100 font-medium text-left leading-tight">จัดการรายการ</div>
             </div>
-            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-24 w-24 rounded-full bg-white/10 blur-xl"></div>
+            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-20 w-20 rounded-full bg-white/10 blur-xl"></div>
           </button>
 
           <button
             onClick={() => navigate('/admin/disbursement')}
-            className="relative overflow-hidden bg-gradient-to-br from-green-500 to-green-700 text-white rounded-xl sm:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-5 hover:shadow-xl sm:hover:shadow-2xl transition-all duration-300 transform hover:scale-105 group"
+            className="relative overflow-hidden bg-gradient-to-br from-green-500 to-green-700 text-white rounded-lg sm:rounded-xl shadow-md sm:shadow-lg p-3 sm:p-4 hover:shadow-lg sm:hover:shadow-xl transition-all duration-300 group"
           >
-            <div className="relative z-10">
-              <div className="p-2 sm:p-2.5 md:p-3 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-xl inline-flex mb-2 sm:mb-3 group-hover:bg-white/30 transition-all">
-                <FiShoppingBag className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
+            <div className="relative z-10 flex flex-col">
+              <div className="p-1.5 sm:p-2 bg-white/20 rounded-lg sm:rounded-lg inline-flex mb-2 group-hover:bg-white/30 transition-all w-fit">
+                <FiShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
-              <div className="text-sm sm:text-base md:text-lg font-black mb-1">การเบิก</div>
-              <div className="text-xs text-green-100 font-medium">อนุมัติการเบิก</div>
+              <div className="text-xs sm:text-sm font-bold mb-0.5 leading-tight text-left">การเบิก</div>
+              <div className="text-2xs text-green-100 font-medium text-left leading-tight">อนุมัติการเบิก</div>
             </div>
-            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-24 w-24 rounded-full bg-white/10 blur-xl"></div>
+            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-20 w-20 rounded-full bg-white/10 blur-xl"></div>
           </button>
 
           <button
             onClick={() => navigate('/admin/inventory')}
-            className="relative overflow-hidden bg-gradient-to-br from-blue-500 to-blue-700 text-white rounded-xl sm:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-5 hover:shadow-xl sm:hover:shadow-2xl transition-all duration-300 transform hover:scale-105 group"
+            className="relative overflow-hidden bg-gradient-to-br from-blue-500 to-blue-700 text-white rounded-lg sm:rounded-xl shadow-md sm:shadow-lg p-3 sm:p-4 hover:shadow-lg sm:hover:shadow-xl transition-all duration-300 group"
           >
-            <div className="relative z-10">
-              <div className="p-2 sm:p-2.5 md:p-3 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-xl inline-flex mb-2 sm:mb-3 group-hover:bg-white/30 transition-all">
-                <FiPackage className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
+            <div className="relative z-10 flex flex-col">
+              <div className="p-1.5 sm:p-2 bg-white/20 rounded-lg sm:rounded-lg inline-flex mb-2 group-hover:bg-white/30 transition-all w-fit">
+                <FiPackage className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
-              <div className="text-sm sm:text-base md:text-lg font-black mb-1">คลังอุปกรณ์</div>
-              <div className="text-xs text-blue-100 font-medium">จัดการอุปกรณ์</div>
+              <div className="text-xs sm:text-sm font-bold mb-0.5 leading-tight text-left">คลังสินค้า</div>
+              <div className="text-2xs text-blue-100 font-medium text-left leading-tight">จัดการอุปกรณ์</div>
             </div>
-            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-24 w-24 rounded-full bg-white/10 blur-xl"></div>
+            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-20 w-20 rounded-full bg-white/10 blur-xl"></div>
           </button>
 
           <button
             onClick={() => navigate('/admin/users')}
-            className="relative overflow-hidden bg-gradient-to-br from-orange-500 to-orange-700 text-white rounded-xl sm:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-5 hover:shadow-xl sm:hover:shadow-2xl transition-all duration-300 transform hover:scale-105 group"
+            className="relative overflow-hidden bg-gradient-to-br from-orange-500 to-orange-700 text-white rounded-lg sm:rounded-xl shadow-md sm:shadow-lg p-3 sm:p-4 hover:shadow-lg sm:hover:shadow-xl transition-all duration-300 group"
           >
-            <div className="relative z-10">
-              <div className="p-2 sm:p-2.5 md:p-3 bg-white/20 backdrop-blur-sm rounded-lg sm:rounded-xl inline-flex mb-2 sm:mb-3 group-hover:bg-white/30 transition-all">
-                <FiUsers className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
+            <div className="relative z-10 flex flex-col">
+              <div className="p-1.5 sm:p-2 bg-white/20 rounded-lg sm:rounded-lg inline-flex mb-2 group-hover:bg-white/30 transition-all w-fit">
+                <FiUsers className="h-4 w-4 sm:h-5 sm:w-5" />
               </div>
-              <div className="text-sm sm:text-base md:text-lg font-black mb-1">ผู้ใช้งาน</div>
-              <div className="text-xs text-orange-100 font-medium">จัดการผู้ใช้</div>
+              <div className="text-xs sm:text-sm font-bold mb-0.5 leading-tight text-left">ผู้ใช้งาน</div>
+              <div className="text-2xs text-orange-100 font-medium text-left leading-tight">จัดการผู้ใช้</div>
             </div>
-            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-24 w-24 rounded-full bg-white/10 blur-xl"></div>
+            <div className="absolute top-0 right-0 -mt-6 -mr-6 h-20 w-20 rounded-full bg-white/10 blur-xl"></div>
           </button>
         </div>
       </div>

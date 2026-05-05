@@ -10,6 +10,10 @@ import { useAuth } from './AuthContext';
 
 const NotificationContext = createContext();
 
+// SSE Reconnection configuration
+const MAX_RECONNECT_ATTEMPTS = 5; // จำกัดการ reconnect ไว้ 5 ครั้ง
+const BASE_RECONNECT_DELAY = 5000; // เริ่มที่ 5 วินาที
+
 export const useNotification = () => {
   const context = useContext(NotificationContext);
   if (!context) {
@@ -45,21 +49,73 @@ export const NotificationProvider = ({ children }) => {
         const fetchedNotifications = response.data.data.notifications || [];
         const fetchedUnreadCount = response.data.data.unread_count || 0;
         
+        // Security: ตรวจสอบ user_id จาก token
+        const userDataStr = localStorage.getItem(STORAGE_KEYS.USER);
+        let currentUserId = null;
+        
+        if (userDataStr) {
+          try {
+            const userData = JSON.parse(userDataStr);
+            currentUserId = userData.member_id || userData.id || userData.user_id;
+          } catch (e) {
+            console.error('Error parsing user data:', e);
+          }
+        }
+
+        // กรองเฉพาะ notifications ของ user ปัจจุบัน (double check)
+        const filteredNotifications = fetchedNotifications.filter(n => {
+          const notificationUserId = n.member_id || n.admin_id || n.user_id;
+          
+          // ถ้าไม่มี currentUserId ให้ผ่านไปก่อน (fallback)
+          if (!currentUserId) return true;
+          
+          // ตรวจสอบว่าเป็นของ user นี้จริง
+          const isOwner = notificationUserId === currentUserId;
+          
+          if (!isOwner) {
+            console.warn('🚨 Security Warning: Filtered out notification not belonging to current user:', {
+              notificationId: n.notification_id,
+              notificationUserId,
+              currentUserId
+            });
+          }
+          
+          return isOwner;
+        });
+        
         // แปลง notification_id เป็น id สำหรับ compatibility
-        const mappedNotifications = fetchedNotifications.map(n => ({
+        const mappedNotifications = filteredNotifications.map(n => ({
           ...n,
           id: n.notification_id,
           type: n.type || 'system',
           is_read: Boolean(n.is_read)
         }));
         
-        setNotifications(mappedNotifications);
+        // ตรวจสอบว่ามี notification ใหม่หรือไม่
+        setNotifications(prev => {
+          const hasNewNotification = mappedNotifications.some(newN => 
+            !prev.some(oldN => oldN.notification_id === newN.notification_id)
+          );
+          
+          // ถ้ามี notification ใหม่ - broadcast ไปยัง tabs อื่นๆ
+          if (hasNewNotification) {
+            try {
+              const notificationChannel = new BroadcastChannel('notification_channel');
+              notificationChannel.postMessage({ type: 'NEW_NOTIFICATION' });
+              notificationChannel.close();
+            } catch (e) {
+              // BroadcastChannel may not be supported in some browsers
+            }
+          }
+          
+          return mappedNotifications;
+        });
+        
         setUnreadCount(fetchedUnreadCount);
       } else {
         // ถ้า response ไม่ success ให้ clear state
         setNotifications([]);
         setUnreadCount(0);
-        console.warn('⚠️ API response not successful, clearing state');
       }
     } catch (error) {
       console.error('Error fetching notifications:', error);
@@ -69,6 +125,12 @@ export const NotificationProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // Clear all notifications (สำหรับ logout)
+  const clearAllNotifications = useCallback(() => {
+    setNotifications([]);
+    setUnreadCount(0);
   }, []);
 
   // SSE Real-time notifications
@@ -83,36 +145,81 @@ export const NotificationProvider = ({ children }) => {
     const MAX_RECONNECT_ATTEMPTS = 5;
     const BASE_RECONNECT_DELAY = 3000; // 3 seconds
 
+    // Listen for logout event
+    const handleLogout = () => {
+      clearAllNotifications();
+      
+      // Close SSE connection
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+    };
+
+    window.addEventListener('userLogout', handleLogout);
+
     const connectSSE = () => {
+      // 🚫 DISABLE SSE ชั่วคราวเนื่องจากปัญหา QUIC/HTTP3 บน Cloudflare
+      // SSE ไม่ stable กับ QUIC protocol
+      // ใช้ polling แทนโดยการ fetch ทุกๆ 30 วินาที
+      return;
+      
       // ป้องกันการ connect ซ้ำซ้อน
       if (isConnecting || eventSource) {
-        console.log('⚠️ SSE already connecting or connected, skipping...');
         return;
       }
       
       // ตรวจสอบ max attempts
       if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-        console.warn('⚠️ Max SSE reconnection attempts reached. Stopping reconnection.');
         return;
       }
       
       isConnecting = true;
       
       try {
-        const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
-        eventSource = new EventSource(`${baseURL}/api/notifications/stream?token=${token}`);
+        eventSource = new EventSource(`/api/notifications/stream?token=${token}`);
 
         eventSource.onopen = () => {
           isConnecting = false;
           reconnectAttempts = 0; // รีเซ็ต attempts เมื่อเชื่อมต่อสำเร็จ
-          console.log('✅ SSE Connected');
         };
 
         eventSource.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
             
+            // ข้อความ connected ไม่ต้องทำอะไร
+            if (data.type === 'connected') {
+              return;
+            }
+            
             if (data.type === 'notification') {
+              // Security: ตรวจสอบว่า notification เป็นของ user ปัจจุบันจริงๆ
+              const userDataStr = localStorage.getItem(STORAGE_KEYS.USER);
+              let currentUserId = null;
+              
+              if (userDataStr) {
+                try {
+                  const userData = JSON.parse(userDataStr);
+                  currentUserId = userData.member_id || userData.id || userData.user_id;
+                } catch (e) {
+                  console.error('Error parsing user data:', e);
+                }
+              }
+
+              const notificationUserId = data.data.member_id || data.data.admin_id || data.data.user_id;
+              
+              // ถ้า notification ไม่ใช่ของ user นี้ ให้ reject
+              if (currentUserId && notificationUserId && notificationUserId !== currentUserId) {
+                // Security: Reject notifications for different users
+                return; // ไม่แสดง notification นี้
+              }
+              
               // แปลงข้อมูลให้มี format ที่ถูกต้อง
               const newNotification = {
                 ...data.data,
@@ -128,17 +235,28 @@ export const NotificationProvider = ({ children }) => {
                 );
                 
                 if (isDuplicate) {
-                  console.log('⚠️ Duplicate notification detected, skipping:', newNotification.notification_id);
                   return prev;
                 }
                 
                 return [newNotification, ...prev];
               });
               
-              setUnreadCount(prev => prev + 1);
+              // เพิ่ม unreadCount เฉพาะถ้า notification เป็น unread เท่านั้น
+              if (!newNotification.is_read) {
+                setUnreadCount(prev => prev + 1);
+              }
+              
+              // 📡 Broadcast ไปยัง tabs/windows อื่นๆ
+              try {
+                const notificationChannel = new BroadcastChannel('notification_channel');
+                notificationChannel.postMessage({ type: 'NEW_NOTIFICATION' });
+                notificationChannel.close();
+              } catch (e) {
+                // BroadcastChannel may not be supported in some browsers
+              }
               
               // ถ้าเป็น notification เกี่ยวกับเครดิต ให้ refresh user data
-              const creditRelatedTypes = ['credit', 'credit_admin', 'credit_change', 'borrow_approved'];
+              const creditRelatedTypes = ['credit', 'approval', 'rejection', 'return'];
               if (creditRelatedTypes.includes(data.data.type)) {
                 refreshUserData?.();
                 // Dispatch custom event for same-tab updates
@@ -160,20 +278,20 @@ export const NotificationProvider = ({ children }) => {
               
               toast(<CustomToast />, {
                 position: 'top-right',
-                autoClose: 5000,
+                autoClose: false,
                 hideProgressBar: false,
-                closeOnClick: true,
+                closeOnClick: false,
                 pauseOnHover: true,
                 draggable: true,
+                closeButton: true,
               });
             }
           } catch (error) {
-            console.error('Error parsing SSE message:', error);
+            // Silent error handling
           }
         };
 
         eventSource.onerror = (error) => {
-          console.error('❌ SSE Error:', error);
           isConnecting = false;
           
           if (eventSource) {
@@ -186,18 +304,25 @@ export const NotificationProvider = ({ children }) => {
             clearTimeout(reconnectTimeout);
           }
           
+          // ตรวจสอบว่า token ยังมีอยู่หรือไม่
+          const currentToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
+          if (!currentToken) {
+            return;
+          }
+          
           // Exponential backoff สำหรับการ reconnect
           reconnectAttempts++;
+          
+          // ถ้าเกิน max attempts แล้ว ให้หยุด
+          if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+            return;
+          }
+          
           const delay = Math.min(BASE_RECONNECT_DELAY * Math.pow(2, reconnectAttempts - 1), 60000); // Max 60 seconds
           
-          if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-            console.log(`🔄 Attempting SSE reconnection (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}) in ${delay / 1000}s...`);
-            reconnectTimeout = setTimeout(() => {
-              connectSSE();
-            }, delay);
-          } else {
-            console.warn('⚠️ Max reconnection attempts reached. Please refresh the page to reconnect.');
-          }
+          reconnectTimeout = setTimeout(() => {
+            connectSSE();
+          }, delay);
         };
       } catch (error) {
         console.error('Error creating EventSource:', error);
@@ -208,23 +333,73 @@ export const NotificationProvider = ({ children }) => {
     // Initial fetch
     fetchNotifications();
     
+    // 🔄 POLLING: เนื่องจาก SSE มีปัญหา ใช้ polling แทน
+    // Fetch notifications ทุกๆ 30 วินาที (ลดจาก 5 วินาที เพื่อประหยัด API calls)
+    const pollingInterval = setInterval(() => {
+      fetchNotifications();
+    }, 30000); // 30 seconds (ลด rate limit)
+    
+    // 📱 PAGE VISIBILITY API: สำหรับ mobile browser
+    // เมื่อ user กลับมาที่หน้า (จาก background, lock screen, switch tab)
+    // ให้ fetch ทันทีเพื่อแสดงการแจ้งเตือนใหม่
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        // User กลับมาที่หน้านี้แล้ว - fetch ทันที
+        fetchNotifications();
+      }
+    };
+    
+    // 📱 FOCUS EVENT: สำหรับ mobile/desktop
+    // เมื่อ user focus ที่ window (กลับมาจาก app อื่น)
+    const handleWindowFocus = () => {
+      fetchNotifications();
+    };
+    
+    // 📱 ONLINE EVENT: เมื่อกลับมา online
+    const handleOnline = () => {
+      fetchNotifications();
+    };
+    
+    // 📡 BROADCAST CHANNEL: สำหรับ sync ระหว่าง tabs/windows
+    // เมื่อ tab หนึ่งได้รับ notification ใหม่ จะแจ้งไปยัง tabs อื่นๆ ด้วย
+    const notificationChannel = new BroadcastChannel('notification_channel');
+    
+    notificationChannel.onmessage = (event) => {
+      if (event.data.type === 'NEW_NOTIFICATION') {
+        // Tab อื่นได้รับ notification ใหม่ - fetch ทันที
+        fetchNotifications();
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('online', handleOnline);
+    
     // Connect SSE (delay 1 วินาทีเพื่อไม่ให้ทับกับ initial fetch)
-    const initialTimeout = setTimeout(connectSSE, 1000);
+    // ปิดไว้ชั่วคราวเนื่องจากปัญหา QUIC
+    // const initialTimeout = setTimeout(connectSSE, 1000);
 
     // Cleanup
     return () => {
-      clearTimeout(initialTimeout);
+      window.removeEventListener('userLogout', handleLogout);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('online', handleOnline);
+      notificationChannel.close();
+      
+      clearInterval(pollingInterval);
+      // clearTimeout(initialTimeout);
       if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
       }
       if (eventSource) {
-        console.log('🔌 Closing SSE connection...');
+
         eventSource.close();
         eventSource = null;
       }
       isConnecting = false;
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, clearAllNotifications]);
 
   // ฟังก์ชันสร้างการแจ้งเตือน (เก็บไว้สำหรับ local notification)
   const notify = useCallback((type, title, message, options = {}) => {
@@ -259,11 +434,12 @@ export const NotificationProvider = ({ children }) => {
     const toastOptions = {
       icon: false,
       position: "top-right",
-      autoClose: 5000,
+      autoClose: false,
       hideProgressBar: false,
-      closeOnClick: true,
+      closeOnClick: false,
       pauseOnHover: true,
       draggable: true,
+      closeButton: true,
       ...options.toastOptions
     };
 
@@ -387,11 +563,11 @@ export const NotificationProvider = ({ children }) => {
   }, []);
 
   // ลบการแจ้งเตือน
-  const deleteNotification = useCallback(async (notificationId) => {
+  const deleteNotification = useCallback(async (notificationId, silent = false) => {
     try {
       const notification = notifications.find(n => n.id === notificationId || n.notification_id === notificationId);
       if (!notification) {
-        console.warn('Notification not found:', notificationId);
+        console.warn('Notification not found in local state:', notificationId);
         return;
       }
       
@@ -409,12 +585,60 @@ export const NotificationProvider = ({ children }) => {
         setUnreadCount(prev => Math.max(0, prev - 1));
       }
       
-      toast.success('ลบการแจ้งเตือนสำเร็จ');
+      // แสดง toast เฉพาะเมื่อไม่ใช่ silent mode
+      if (!silent) {
+        toast.success('ลบการแจ้งเตือนสำเร็จ');
+      }
     } catch (error) {
+      // ถ้าเป็น 404 แสดงว่าการแจ้งเตือนถูกลบไปแล้ว ให้ลบออกจาก state โดยไม่แสดง error
+      if (error.response?.status === 404) {
+        console.warn('Notification already deleted (404):', notificationId);
+        
+        // ลบออกจาก local state
+        const notification = notifications.find(n => n.id === notificationId || n.notification_id === notificationId);
+        if (notification) {
+          const actualId = notification.notification_id || notification.id;
+          setNotifications(prev => prev.filter(n => n.notification_id !== actualId && n.id !== notificationId));
+          
+          if (!notification.is_read) {
+            setUnreadCount(prev => Math.max(0, prev - 1));
+          }
+        }
+        
+        // ไม่แสดง error toast เพราะผลลัพธ์คือการแจ้งเตือนถูกลบไปแล้ว
+        return;
+      }
+      
+      // ถ้าเป็น 403 แสดงว่าไม่มีสิทธิ์ลบ
+      if (error.response?.status === 403) {
+        console.error('Permission denied (403):', notificationId);
+        
+        // ลบออกจาก local state เพราะ notification นี้ไม่ควรแสดงให้ user นี้เห็น
+        const notification = notifications.find(n => n.id === notificationId || n.notification_id === notificationId);
+        if (notification) {
+          const actualId = notification.notification_id || notification.id;
+          setNotifications(prev => prev.filter(n => n.notification_id !== actualId && n.id !== notificationId));
+          
+          if (!notification.is_read) {
+            setUnreadCount(prev => Math.max(0, prev - 1));
+          }
+        }
+        
+        if (!silent) {
+          toast.warning('การแจ้งเตือนนี้ได้ถูกลบออกจากรายการแล้ว');
+        }
+        return;
+      }
+      
       console.error('Error deleting notification:', error);
       console.error('Error response:', error.response?.data);
       console.error('Error status:', error.response?.status);
-      toast.error(error.response?.data?.message || 'ไม่สามารถลบการแจ้งเตือนได้');
+      if (!silent) {
+        toast.error(error.response?.data?.message || 'ไม่สามารถลบการแจ้งเตือนได้');
+      }
+      
+      // Re-throw error สำหรับกรณีอื่นที่ไม่ใช่ 404
+      throw error;
     }
   }, [notifications]);
 
@@ -448,7 +672,7 @@ export const NotificationProvider = ({ children }) => {
       'info',
       'คำขอยืมอุปกรณ์ใหม่',
       `${borrower} ขอยืม ${equipmentName}`,
-      { type: 'borrowing', toastOptions: { autoClose: 10000 } }
+      { type: 'borrowing', toastOptions: { autoClose: false } }
     );
   }, [notify]);
 
@@ -484,7 +708,7 @@ export const NotificationProvider = ({ children }) => {
       'info',
       'คำขอเบิกจ่ายใหม่',
       `${requester} ขอเบิก ${itemName}`,
-      { type: 'disbursement', toastOptions: { autoClose: 10000 } }
+      { type: 'disbursement', toastOptions: { autoClose: false } }
     );
   }, [notify]);
 
@@ -502,7 +726,7 @@ export const NotificationProvider = ({ children }) => {
       'reminder',
       'เตือนกำหนดคืนอุปกรณ์',
       `${equipmentName} จะครบกำหนดคืนในอีก ${daysRemaining} วัน`,
-      { type: 'borrowing', toastOptions: { autoClose: 8000 } }
+      { type: 'borrowing', toastOptions: { autoClose: false } }
     );
   }, [notify]);
 
@@ -525,6 +749,7 @@ export const NotificationProvider = ({ children }) => {
     markAllAsRead,
     deleteNotification,
     clearAll,
+    clearAllNotifications, // เพิ่ม function สำหรับ clear
     fetchNotifications, // เพิ่มให้สามารถเรียก manual refresh ได้
     // Helper functions
     notifyBorrowingApproved,

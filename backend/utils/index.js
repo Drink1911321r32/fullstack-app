@@ -149,14 +149,24 @@ const parseSerialNumber = (serialNumber) => {
 
 /**
  * Validate serial number format
+ * ต้องเป็นตัวเลข 16 หลักเท่านั้น ห้ามมีอักขระพิเศษ
  */
 const isValidSerialNumber = (serialNumber) => {
   if (!serialNumber || typeof serialNumber !== 'string') {
     return false;
   }
   
-  // Must be exactly 16 digits
-  return /^\d{16}$/.test(serialNumber);
+  // ตรวจสอบว่าเป็นตัวเลข 16 หลักเท่านั้น ไม่มีอักขระพิเศษใดๆ
+  if (!/^\d{16}$/.test(serialNumber)) {
+    return false;
+  }
+  
+  // ตรวจสอบเพิ่มเติมว่าไม่มีอักขระพิเศษแอบแฝง
+  if (/[^0-9]/.test(serialNumber)) {
+    return false;
+  }
+  
+  return true;
 };
 
 /**
@@ -207,8 +217,62 @@ const getPenaltyCreditPerHour = async () => {
 };
 
 /**
+ * Get penalty type from settings (hour or day)
+ */
+const getPenaltyType = async () => {
+  const value = await getSystemSetting('penalty_type', 'hour');
+  return value === 'day' ? 'day' : 'hour';
+};
+
+/**
+ * Calculate penalty based on penalty type from borrowing transaction (not system settings)
+ * This uses the penalty_type snapshot from when the borrowing was created
+ * @param {number} hoursOverdue - Hours overdue
+ * @param {string} penaltyType - Penalty type from borrowing transaction ('day' or 'hour')
+ * @param {number} penaltyValue - Penalty credit per hour/day
+ * @returns {number} Penalty amount in credits
+ */
+const calculatePenaltyWithType = (hoursOverdue, penaltyType, penaltyValue) => {
+  if (hoursOverdue <= 0) return 0;
+  if (!penaltyValue) penaltyValue = 1;
+  
+  if (penaltyType === 'day') {
+    // คำนวณแบบ Hybrid: แยกวันเต็ม + ชั่วโมงเศษ
+    const fullDays = Math.floor(hoursOverdue / 24);
+    const remainingHours = hoursOverdue % 24;
+    
+    // penaltyValue = ค่าปรับต่อวัน
+    const dayPenalty = fullDays * penaltyValue;
+    
+    // ชั่วโมงเศษ คิดตามสัดส่วน (penaltyValue / 24)
+    const hourlyRate = penaltyValue / 24;
+    const hourPenalty = remainingHours > 0 ? Math.ceil(remainingHours) * hourlyRate : 0;
+    
+    return Math.ceil(dayPenalty + hourPenalty);
+  } else {
+    // คำนวณเป็นรายชั่วโมง
+    return Math.ceil(hoursOverdue) * penaltyValue;
+  }
+};
+
+/**
+ * Calculate penalty based on penalty type from settings (fallback for old transactions)
+ * @deprecated Use calculatePenaltyWithType with borrowing transaction penalty_type instead
+ * @param {number} hoursOverdue - Hours overdue
+ * @returns {Promise<number>} Penalty amount in credits
+ */
+const calculatePenalty = async (hoursOverdue) => {
+  if (hoursOverdue <= 0) return 0;
+  
+  const penaltyValue = await getPenaltyCreditPerHour();
+  const penaltyType = await getPenaltyType();
+  
+  return calculatePenaltyWithType(hoursOverdue, penaltyType, penaltyValue);
+};
+
+/**
  * Get penalty credit per day from settings
- * @deprecated Use getPenaltyCreditPerHour instead for more accurate calculations
+ * @deprecated Use calculatePenalty instead for more accurate calculations
  */
 const getPenaltyCreditPerDay = async () => {
   const hourlyPenalty = await getPenaltyCreditPerHour();
@@ -337,11 +401,142 @@ module.exports = {
   formatSerialNumberDisplay,
   getSystemSetting,
   getPenaltyCreditPerHour,
+  getPenaltyType,
+  calculatePenalty,
+  calculatePenaltyWithType,
   getPenaltyCreditPerDay,
   formatMySQLDateTime,
   combineDateTimeToMySQL,
   calculateHoursDifference,
   calculateTimePenalty,
   getMemberSnapshot,
-  formatMemberName
+  formatMemberName,
+  groupTrendDataByDateRange,
+  formatOverdueTime
 };
+
+/**
+ * แปลงชั่วโมง overdue เป็น format ที่อ่านง่าย
+ * เช่น: 32 นาที, 1 ชั่วโมง 30 นาที, 2 วัน 5 ชั่วโมง
+ */
+function formatOverdueTime(hoursOverdue) {
+  if (hoursOverdue <= 0) return 'ตรงเวลา';
+  
+  const totalMinutes = Math.round(hoursOverdue * 60);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const remainingMinutesAfterDays = totalMinutes % (24 * 60);
+  const hours = Math.floor(remainingMinutesAfterDays / 60);
+  const minutes = remainingMinutesAfterDays % 60;
+  
+  const parts = [];
+  
+  if (days > 0) {
+    parts.push(`${days} วัน`);
+  }
+  if (hours > 0) {
+    parts.push(`${hours} ชั่วโมง`);
+  }
+  if (minutes > 0 || parts.length === 0) {
+    parts.push(`${minutes} นาที`);
+  }
+  
+  return parts.join(' ');
+}
+
+
+/**
+ * จัดกลุ่มข้อมูล trend ตามระดับเวลา
+ * 7days, 30days -> รายวัน (day)
+ * 3months -> รายสัปดาห์ (week) 
+ * 1year -> รายเดือน (month)
+ */
+function groupTrendDataByDateRange(trendData, dateRange) {
+  if (!trendData || trendData.length === 0) return [];
+  
+  if (dateRange === '7days' || dateRange === '30days') {
+    // รายวัน - เพิ่ม field month สำหรับกราฟ
+    return trendData.map(item => ({
+      ...item,
+      month: item.date
+    }));
+  }
+  
+  if (dateRange === '3months') {
+    // สำหรับ 3 เดือน - ลด data เหลือเพียง 13 items (สัปดาห์)
+    const grouped = {};
+    
+    trendData.forEach(item => {
+      const date = new Date(item.date);
+      // คำนวณสัปดาห์ (ISO Week)
+      const weekNumber = Math.ceil((date.getDate() - date.getDay() + 1) / 7);
+      const weekKey = `${date.getFullYear()}-W${String(weekNumber).padStart(2, '0')}`; // YYYY-Www
+      
+      if (!grouped[weekKey]) {
+        grouped[weekKey] = {
+          date: weekKey,
+          month: weekKey, // เพิ่ม month field
+          borrowings: 0,
+          returns: 0,
+          late: 0,
+          overdue: 0,
+          disbursements: 0,
+          total: 0,
+          pending: 0,
+          approved: 0,
+          completed: 0
+        };
+      }
+      
+      // รวมค่าทุก key ใน item
+      Object.keys(item).forEach(key => {
+        if (key !== 'date' && !isNaN(item[key])) {
+          grouped[weekKey][key] += item[key];
+        }
+      });
+    });
+    
+    return Object.values(grouped).slice(-13); // ส่ง 13 สัปดาห์สุดท้าย
+  }
+  
+  if (dateRange === '1year') {
+    // รายเดือน
+    const grouped = {};
+    
+    trendData.forEach(item => {
+      const date = new Date(item.date);
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const monthKey = `${date.getFullYear()}-${month}`; // YYYY-MM
+      
+      if (!grouped[monthKey]) {
+        grouped[monthKey] = {
+          date: monthKey,
+          month: monthKey, // เพิ่ม month field
+          borrowings: 0,
+          returns: 0,
+          late: 0,
+          overdue: 0,
+          disbursements: 0,
+          total: 0,
+          pending: 0,
+          approved: 0,
+          completed: 0
+        };
+      }
+      
+      // รวมค่าทุก key ใน item
+      Object.keys(item).forEach(key => {
+        if (key !== 'date' && !isNaN(item[key])) {
+          grouped[monthKey][key] += item[key];
+        }
+      });
+    });
+    
+    return Object.values(grouped).slice(-12); // ส่ง 12 เดือนสุดท้าย
+  }
+  
+  // Default: เพิ่ม field month
+  return trendData.map(item => ({
+    ...item,
+    month: item.date
+  }));
+}

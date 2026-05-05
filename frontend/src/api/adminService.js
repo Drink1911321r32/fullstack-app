@@ -194,6 +194,7 @@ export const uploadAdminProfileImage = async (file) => {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      timeout: 120000, // 2 นาที สำหรับอัปโหลดรูปขนาดใหญ่จากมือถือ
     });
     return response.data;
   } catch (error) {

@@ -4,7 +4,8 @@ const { protect, admin } = require('../../middleware/authMiddleware');const { us
 const { creditAdjustmentLimiter } = require('../../middleware/rateLimitMiddleware');const {
   getUserCreditHistory,
   getAllCreditHistory,
-  adjustUserCredit
+  adjustUserCredit,
+  processRefunds
 } = require('../../controllers/creditController');
 
 // User routes - ดูประวัติเครดิตของตัวเอง
@@ -13,5 +14,6 @@ router.get('/history', protect, getUserCreditHistory);
 // Admin routes - จัดการเครดิตผู้ใช้
 router.get('/history/all', protect, admin, getAllCreditHistory);
 router.post('/adjust', protect, admin, adjustUserCredit);
+router.post('/process-refunds', protect, admin, processRefunds);
 
 module.exports = router;

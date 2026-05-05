@@ -131,7 +131,7 @@ const sendPasswordResetEmail = async (to, resetToken, userName = '') => {
     // ส่งอีเมล
     const info = await transporter.sendMail(mailOptions);
     
-    console.log('✅ Email sent successfully:', info.messageId);
+    // console.log('✅ Email sent successfully:', info.messageId);
     
     return {
       success: true,
@@ -171,7 +171,21 @@ const sendReturnReminderEmail = async (to, data) => {
     }
 
     const transporter = createTransporter();
-    const { userName, equipmentName, daysRemaining, returnDate, transactionId } = data;
+    const { userName, equipmentName, timeRemaining, reminderUnit, daysRemaining, hoursRemaining, minutesRemaining, returnDate, transactionId } = data;
+    
+    // สร้างข้อความตามหน่วยเวลา
+    let timeRemainingText;
+    let subjectText;
+    
+    if (reminderUnit === 'hour') {
+      const hours = Math.floor(hoursRemaining || 0);
+      const minutes = (minutesRemaining || 0) % 60;
+      timeRemainingText = `${hours} ชั่วโมง ${minutes} นาที`;
+      subjectText = `${hours} ชั่วโมง ${minutes} นาที`;
+    } else {
+      timeRemainingText = `${daysRemaining} วัน`;
+      subjectText = `${daysRemaining} วัน`;
+    }
     
     // สร้าง HTML template สำหรับอีเมล
     const htmlContent = `
@@ -197,7 +211,7 @@ const sendReturnReminderEmail = async (to, data) => {
             <h1>⏰ แจ้งเตือน: ใกล้ครบกำหนดคืนอุปกรณ์</h1>
           </div>
           <div class="content">
-            <p>สวัสดีคุณ${userName},</p>
+            <p>สวัสดีคุณ ${userName},</p>
             <p>ระบบขอเตือนว่าอุปกรณ์ที่คุณยืมกำลังจะครบกำหนดคืน</p>
             
             <div class="warning-box">
@@ -209,7 +223,7 @@ const sendReturnReminderEmail = async (to, data) => {
                 hour: '2-digit',
                 minute: '2-digit'
               })}<br>
-              <strong class="highlight">⏳ เหลือเวลาอีก: ${daysRemaining} วัน</strong>
+              <strong class="highlight">⏳ เหลือเวลาอีก: ${timeRemainingText}</strong>
             </div>
             
             <div class="info-box">
@@ -241,16 +255,16 @@ const sendReturnReminderEmail = async (to, data) => {
     const mailOptions = {
       from: `"ระบบจัดการอุปกรณ์" <${process.env.EMAIL_USER}>`,
       to,
-      subject: `⏰ แจ้งเตือน: ${equipmentName} ครบกำหนดคืนในอีก ${daysRemaining} วัน`,
+      subject: `⏰ แจ้งเตือน: ${equipmentName} ครบกำหนดคืนในอีก ${subjectText}`,
       html: htmlContent,
       text: `
         แจ้งเตือนใกล้ครบกำหนดคืนอุปกรณ์
         
-        สวัสดีคุณ${userName},
+        สวัสดีคุณ ${userName},
         
         อุปกรณ์: ${equipmentName}
         วันที่ต้องคืน: ${new Date(returnDate).toLocaleDateString('th-TH')}
-        เหลือเวลาอีก: ${daysRemaining} วัน
+        เหลือเวลาอีก: ${timeRemainingText}
         
         กรุณาคืนอุปกรณ์ภายในวันและเวลาที่กำหนด
         การคืนล่าช้าจะมีการหักค่าปรับตามระเบียบ
@@ -263,7 +277,7 @@ const sendReturnReminderEmail = async (to, data) => {
     // ส่งอีเมล
     const info = await transporter.sendMail(mailOptions);
     
-    console.log(`✅ Return reminder email sent to ${to}:`, info.messageId);
+    // console.log(`✅ Return reminder email sent to ${to}:`, info.messageId);
     
     return {
       success: true,
@@ -282,6 +296,138 @@ const sendReturnReminderEmail = async (to, data) => {
 };
 
 /**
+ * ส่งอีเมลแจ้งเตือนพิเศษเมื่อใกล้ครบกำหนดมาก (Final Reminder)
+ * ใช้สำหรับ:
+ * - ถ้า setting เป็นวัน: แจ้งเมื่อเหลือ 1 ชั่วโมง
+ * - ถ้า setting เป็นชั่วโมง: แจ้งเมื่อเหลือ 15 นาที
+ * @param {string} to - อีเมลผู้รับ
+ * @param {object} data - ข้อมูลการยืม
+ */
+const sendFinalReminderEmail = async (to, data) => {
+  try {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
+      console.warn('⚠️ Email credentials not configured. Email will not be sent.');
+      return { success: false, message: 'Email service not configured' };
+    }
+
+    const transporter = createTransporter();
+    const { userName, equipmentName, hoursRemaining, minutesRemaining, reminderType, returnDate, transactionId } = data;
+    
+    // สร้างข้อความตามประเภทการแจ้งเตือน
+    let timeRemainingText, urgencyMessage, subjectText;
+    
+    if (reminderType === 'final_hour') {
+      // เหลือ 1 ชั่วโมง (setting เป็นวัน)
+      timeRemainingText = `${hoursRemaining} ชั่วโมง ${minutesRemaining} นาที`;
+      subjectText = `เหลือเวลาอีก ${hoursRemaining} ชั่วโมง`;
+      urgencyMessage = 'กรุณาเร่งคืนอุปกรณ์ภายในชั่วโมงนี้';
+    } else {
+      // เหลือ 15 นาที (setting เป็นชั่วโมง)
+      timeRemainingText = `${minutesRemaining} นาที`;
+      subjectText = `เหลือเวลาอีก ${minutesRemaining} นาที`;
+      urgencyMessage = 'กรุณาเร่งคืนอุปกรณ์โดยด่วนที่สุด!';
+    }
+    
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+          .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
+          .urgent-box { background: #ffe0e0; border: 3px solid #ff4444; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center; }
+          .info-box { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; border-radius: 5px; }
+          .button { display: inline-block; padding: 15px 30px; background: #ff4444; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }
+          .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+          .highlight { color: #d32f2f; font-weight: bold; font-size: 1.5em; }
+          .blink { animation: blink 1s infinite; }
+          @keyframes blink { 0%, 50%, 100% { opacity: 1; } 25%, 75% { opacity: 0.5; } }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h1 class="blink">🚨 แจ้งเตือนด่วน: ใกล้ครบกำหนดคืนมาก!</h1>
+          </div>
+          <div class="content">
+            <p>สวัสดีคุณ ${userName},</p>
+            <p><strong>นี่คือการแจ้งเตือนครั้งสุดท้ายก่อนหมดเวลา!</strong></p>
+            
+            <div class="urgent-box">
+              <h2 style="color: #d32f2f; margin: 0 0 10px 0;">⏰ ใกล้หมดเวลาแล้ว!</h2>
+              <p class="highlight">เหลือเวลาอีก ${timeRemainingText}</p>
+            </div>
+            
+            <div class="info-box">
+              <strong>📦 อุปกรณ์:</strong> ${equipmentName}<br>
+              <strong>📅 ครบกำหนด:</strong> ${new Date(returnDate).toLocaleDateString('th-TH', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              })}<br>
+              <strong style="color: #d32f2f;">⚠️ ${urgencyMessage}</strong>
+            </div>
+            
+            <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin: 20px 0;">
+              <strong style="color: #d32f2f;">⚠️ คำเตือนสำคัญ:</strong>
+              <ul style="margin: 10px 0;">
+                <li>หากไม่คืนภายในเวลาที่กำหนด จะมีค่าปรับอัตโนมัติ</li>
+                <li>กรุณาเร่งดำเนินการคืนโดยทันที</li>
+                <li>หากมีปัญหา โปรดติดต่อเจ้าหน้าที่โดยด่วน</li>
+              </ul>
+            </div>
+            
+            <div style="text-align: center;">
+              <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/user/history" class="button">ดูรายละเอียดและดำเนินการ</a>
+            </div>
+            
+            <p style="color: #666; font-size: 0.9em; margin-top: 20px;">
+              หมายเหตุ: นี่เป็นการแจ้งเตือนครั้งสุดท้ายก่อนหมดเวลา กรุณาให้ความสำคัญสูงสุด
+            </p>
+            
+            <p>ขอบคุณที่ใช้บริการ,<br>ทีมงานระบบจัดการอุปกรณ์</p>
+          </div>
+          <div class="footer">
+            <p>อีเมลนี้ถูกส่งอัตโนมัติ กรุณาอย่าตอบกลับ</p>
+            <p>&copy; ${new Date().getFullYear()} Equipment Management System. All rights reserved.</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const mailOptions = {
+      from: `"ระบบจัดการอุปกรณ์" <${process.env.EMAIL_USER}>`,
+      to,
+      subject: `🚨 [ด่วนมาก] ${equipmentName} - ${subjectText}`,
+      html: htmlContent,
+      priority: 'high'
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    
+    return {
+      success: true,
+      messageId: info.messageId,
+      message: 'Final reminder email sent successfully'
+    };
+    
+  } catch (error) {
+    console.error('❌ Error sending final reminder email:', error);
+    return {
+      success: false,
+      error: error.message,
+      message: 'Failed to send final reminder email'
+    };
+  }
+};
+
+/**
  * ส่งอีเมลแจ้งเตือนเกินกำหนดคืน
  * @param {string} to - อีเมลผู้รับ
  * @param {object} data - ข้อมูลการยืม
@@ -294,7 +440,7 @@ const sendOverdueEmail = async (to, data) => {
     }
 
     const transporter = createTransporter();
-    const { userName, equipmentName, daysOverdue, returnDate, transactionId } = data;
+    const { userName, equipmentName, overdueTimeFormatted, returnDate, transactionId } = data;
     
     const htmlContent = `
       <!DOCTYPE html>
@@ -324,7 +470,7 @@ const sendOverdueEmail = async (to, data) => {
             <div class="danger-box">
               <strong>📦 อุปกรณ์:</strong> ${equipmentName}<br>
               <strong>📅 กำหนดคืน:</strong> ${new Date(returnDate).toLocaleDateString('th-TH')}<br>
-              <strong class="highlight">⚠️ เกินกำหนด: ${daysOverdue} วัน</strong><br>
+              <strong class="highlight">⚠️ เกินกำหนด: ${overdueTimeFormatted}</strong><br>
               <strong style="color: #d32f2f;">💰 กำลังมีการคิดค่าปรับ</strong>
             </div>
             
@@ -357,7 +503,7 @@ const sendOverdueEmail = async (to, data) => {
     };
 
     const info = await transporter.sendMail(mailOptions);
-    console.log(`✅ Overdue email sent to ${to}:`, info.messageId);
+    // console.log(`✅ Overdue email sent to ${to}:`, info.messageId);
     
     return { success: true, messageId: info.messageId };
   } catch (error) {
@@ -381,7 +527,7 @@ const testEmailConnection = async () => {
     const transporter = createTransporter();
     await transporter.verify();
     
-    console.log('✅ Email service connection verified');
+    // console.log('✅ Email service connection verified');
     return {
       success: true,
       message: 'Email service is ready'
@@ -399,6 +545,7 @@ const testEmailConnection = async () => {
 module.exports = {
   sendPasswordResetEmail,
   sendReturnReminderEmail,
+  sendFinalReminderEmail,
   sendOverdueEmail,
   testEmailConnection
 };

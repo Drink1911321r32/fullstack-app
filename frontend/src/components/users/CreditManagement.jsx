@@ -215,11 +215,11 @@ const CreditManagement = () => {
   const stats = getStats();
 
   return (
-    <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
+    <div className="bg-gray-50 min-h-screen p-3 xs:p-4 sm:p-5 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-6 text-white shadow-xl">
+        <div className="mb-6 xs:mb-7 sm:mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg xs:rounded-xl sm:rounded-2xl p-4 xs:p-5 sm:p-6 text-white shadow-xl">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center space-x-4">
                 <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
@@ -254,9 +254,9 @@ const CreditManagement = () => {
         </div>
 
         {/* Credit Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6 mb-6 sm:mb-8">
+        <div className="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-4 gap-3 xs:gap-4 sm:gap-5 md:gap-6 mb-4 xs:mb-5 sm:mb-6 md:mb-8">
           {/* Current Credit */}
-          <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6">
+          <div className="bg-white rounded-lg xs:rounded-xl sm:rounded-2xl shadow-lg border border-gray-100 p-4 xs:p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">เครดิตปัจจุบัน</p>

@@ -103,6 +103,30 @@ exports.updateSetting = async (req, res) => {
           formatErrorResponse(`ค่าปรับต่อ${unit}ต้องอยู่ระหว่าง 1-100 เครดิต`, HTTP_STATUS.BAD_REQUEST)
         );
       }
+      
+      // ตรวจสอบจำนวนเวลายืมสูงสุด - ดึง penalty_type เพื่อตรวจสอบว่าเป็นวันหรือชั่วโมง
+      if (key === 'max_borrow_days') {
+        const penaltyTypeSetting = await SystemSettings.findOne({
+          where: { setting_key: 'penalty_type' }
+        });
+        const penaltyType = penaltyTypeSetting?.setting_value || 'day';
+        
+        if (penaltyType === 'day') {
+          // รายวัน: 1-365 วัน
+          if (numValue < 1 || numValue > 365) {
+            return res.status(HTTP_STATUS.BAD_REQUEST).json(
+              formatErrorResponse('จำนวนวันยืมสูงสุดต้องอยู่ระหว่าง 1-365 วัน', HTTP_STATUS.BAD_REQUEST)
+            );
+          }
+        } else {
+          // รายชั่วโมง: 1-8760 ชั่วโมง (1 ปี)
+          if (numValue < 1 || numValue > 8760) {
+            return res.status(HTTP_STATUS.BAD_REQUEST).json(
+              formatErrorResponse('จำนวนชั่วโมงยืมสูงสุดต้องอยู่ระหว่าง 1-8,760 ชั่วโมง', HTTP_STATUS.BAD_REQUEST)
+            );
+          }
+        }
+      }
     }
 
     if (setting.setting_type === 'boolean') {

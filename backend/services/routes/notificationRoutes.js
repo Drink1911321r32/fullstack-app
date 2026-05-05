@@ -33,6 +33,7 @@ router.get('/unread', protect, notificationController.getUnreadNotifications);
 router.put('/:notification_id/read', protect, notificationController.markAsRead);
 router.patch('/:notification_id/read', protect, notificationController.markAsRead); // เพิ่ม PATCH
 router.put('/mark-all-read', protect, notificationController.markAllAsRead);
+router.delete('/all', protect, notificationController.deleteAllNotifications); // ต้องอยู่ก่อน /:notification_id
 router.delete('/:notification_id', protect, notificationController.deleteNotification);
 
 module.exports = router;

@@ -48,8 +48,8 @@ const Member = sequelize.define('Member', {
         msg: 'ชื่อต้องมีความยาว 2-50 ตัวอักษร'
       },
       is: {
-        args: /^[a-zA-Zก-๙\s]+$/,
-        msg: 'ชื่อต้องเป็นตัวอักษรภาษาไทยหรือภาษาอังกฤษเท่านั้น'
+        args: /^[ก-๙]+$/,
+        msg: 'ชื่อต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ'
       }
     }
   },
@@ -65,8 +65,8 @@ const Member = sequelize.define('Member', {
         msg: 'นามสกุลต้องมีความยาว 2-50 ตัวอักษร'
       },
       is: {
-        args: /^[a-zA-Zก-๙\s]+$/,
-        msg: 'นามสกุลต้องเป็นตัวอักษรภาษาไทยหรือภาษาอังกฤษเท่านั้น'
+        args: /^[ก-๙]+$/,
+        msg: 'นามสกุลต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ'
       }
     }
   },
@@ -98,6 +98,18 @@ const Member = sequelize.define('Member', {
     type: DataTypes.STRING,
     allowNull: true,
     defaultValue: null
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    defaultValue: null,
+    comment: 'วันที่ลบ (NULL = ยังใช้งานอยู่)'
+  },
+  is_active: {
+    type: DataTypes.TINYINT(1),
+    allowNull: false,
+    defaultValue: 1,
+    comment: '1 = ใช้งานอยู่, 0 = ถูกลบ'
   }
 }, {
   tableName: 'members',
@@ -113,6 +125,12 @@ const Member = sequelize.define('Member', {
     },
     {
       fields: ['status']
+    },
+    {
+      fields: ['deleted_at']
+    },
+    {
+      fields: ['is_active']
     }
   ]
 });

@@ -40,10 +40,19 @@ export const deleteNotification = async (notificationId) => {
   return response.data;
 };
 
+/**
+ * ลบการแจ้งเตือนทั้งหมด
+ */
+export const deleteAllNotifications = async () => {
+  const response = await api.delete('/notifications/all');
+  return response.data;
+};
+
 export default {
   getNotifications,
   getAllNotifications,
   markAsRead,
   markAllAsRead,
-  deleteNotification
+  deleteNotification,
+  deleteAllNotifications
 };

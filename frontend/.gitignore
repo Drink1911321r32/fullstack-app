@@ -90,3 +90,5 @@ temp/
 *.tgz
 *.tar.gz
 pnpm-debug.log*
+.vercel
+.env*.local

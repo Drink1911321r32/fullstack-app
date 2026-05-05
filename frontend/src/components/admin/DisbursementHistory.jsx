@@ -93,7 +93,7 @@ const DisbursementHistory = () => {
           total: d.total_disbursements || 0,
           pending: pendingCount,
           approved: approvedCount,
-          disbursed: completedCount,
+          disbursed: approvedCount, // ใช้ค่าเดียวกับ approved
           rejected: rejectedCount,
           cancelled: cancelledCount
         });
@@ -166,70 +166,70 @@ const DisbursementHistory = () => {
     <div className="min-h-screen bg-gray-50 p-2 sm:p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">ประวัติการเบิกจ่าย</h1>
-          <p className="text-gray-600">แสดงประวัติการเบิกจ่ายอุปกรณ์ทั้งหมดในระบบ</p>
+        <div className="mb-4 sm:mb-6">
+          <h1 className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold text-gray-900 mb-1 sm:mb-2">ประวัติการเบิกจ่าย</h1>
+          <p className="text-gray-600 text-xs sm:text-sm md:text-base">แสดงประวัติการเบิกจ่ายอุปกรณ์ทั้งหมดในระบบ</p>
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-4 mb-6">
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-indigo-500">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 mb-4 sm:mb-6">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-indigo-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">ทั้งหมด</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+                <p className="text-xs sm:text-sm text-gray-600">ทั้งหมด</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.total}</p>
               </div>
-              <FiPackage className="text-indigo-500" size={32} />
+              <FiPackage className="text-indigo-500" size={24} />
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-yellow-500">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-yellow-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">รออนุมัติ</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.pending}</p>
+                <p className="text-xs sm:text-sm text-gray-600">รออนุมัติ</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.pending}</p>
               </div>
-              <FiClock className="text-yellow-500" size={32} />
+              <FiClock className="text-yellow-500" size={24} />
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-blue-500">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-blue-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">อนุมัติแล้ว</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.approved}</p>
+                <p className="text-xs sm:text-sm text-gray-600">อนุมัติแล้ว</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.approved}</p>
               </div>
               <FiCheckCircle className="text-blue-500" size={32} />
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-green-500">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-green-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">เบิกแล้ว</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.disbursed}</p>
+                <p className="text-xs sm:text-sm text-gray-600">เบิกแล้ว</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.disbursed}</p>
               </div>
-              <FiCheckCircle className="text-green-500" size={32} />
+              <FiCheckCircle className="text-green-500" size={24} />
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-red-500">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-red-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">ปฏิเสธ</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.rejected}</p>
+                <p className="text-xs sm:text-sm text-gray-600">ปฏิเสธ</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.rejected}</p>
               </div>
-              <FiXCircle className="text-red-500" size={32} />
+              <FiXCircle className="text-red-500" size={24} />
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-4 border-l-4 border-gray-500">
+          <div className="bg-white rounded-lg shadow p-3 sm:p-4 border-l-4 border-gray-500">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">ยกเลิก</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.cancelled}</p>
+                <p className="text-xs sm:text-sm text-gray-600">ยกเลิก</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{stats.cancelled}</p>
               </div>
-              <FiXCircle className="text-gray-500" size={32} />
+              <FiXCircle className="text-gray-500" size={24} />
             </div>
           </div>
         </div>
@@ -248,7 +248,7 @@ const DisbursementHistory = () => {
                 placeholder="ค้นหา..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-3 sm:px-4 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="mobile-touch-target w-full px-3 sm:px-4 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
 
@@ -261,7 +261,7 @@ const DisbursementHistory = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full px-3 sm:px-4 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="mobile-touch-target w-full px-3 sm:px-4 py-2 text-sm sm:text-base border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="all">ทั้งหมด</option>
                 <option value="Approved">อนุมัติแล้ว/เบิกแล้ว</option>
@@ -274,7 +274,7 @@ const DisbursementHistory = () => {
             <button
               onClick={fetchDisbursements}
               disabled={loading}
-              className="flex items-center px-3 sm:px-4 py-2 text-sm sm:text-base bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition disabled:opacity-50"
+              className="mobile-touch-target flex items-center px-3 sm:px-4 py-2 text-sm sm:text-base bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition disabled:opacity-50"
             >
               <FiRefreshCw className={`mr-1 sm:mr-2 w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">รีเฟรช</span>
@@ -295,29 +295,29 @@ const DisbursementHistory = () => {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto mobile-scroll-x">
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         รูปภาพ
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         อุปกรณ์
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         ผู้เบิก
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         จำนวน
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
                         วันที่เบิก
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         สถานะ
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 sm:px-4 lg:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">
                         วัตถุประสงค์
                       </th>
                     </tr>
@@ -352,7 +352,7 @@ const DisbursementHistory = () => {
                           <div className="flex items-center">
                             {disbursement.profile_image ? (
                               <img
-                                src={disbursement.profile_image.startsWith('http') ? disbursement.profile_image : `${API_URL}${disbursement.profile_image}`}
+                                src={disbursement.profile_image}
                                 alt={`${disbursement.first_name} ${disbursement.last_name}`}
                                 className="h-8 w-8 rounded-full mr-3"
                               />
@@ -373,7 +373,7 @@ const DisbursementHistory = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-sm font-medium text-gray-900">
-                            {disbursement.quantity_requested || disbursement.quantity_disbursed} ชิ้น
+                            {disbursement.quantity_requested || disbursement.quantity_disbursed} {disbursement.unit || 'ชิ้น'}
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
@@ -481,7 +481,7 @@ const DisbursementHistory = () => {
 
       {/* Image Modal */}
       {showImageModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-2 sm:p-4">
           <div className="relative max-w-4xl max-h-full">
             <button
               onClick={() => setShowImageModal(false)}

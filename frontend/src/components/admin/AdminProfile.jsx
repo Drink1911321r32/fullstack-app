@@ -49,6 +49,8 @@ const AdminProfile = () => {
           new_password: '',
           confirm_password: ''
         });
+      } else {
+        toast.error(response.message || 'ไม่สามารถดึงข้อมูลโปรไฟล์ได้');
       }
     } catch (error) {
       console.error('Error fetching profile:', error);
@@ -95,8 +97,10 @@ const AdminProfile = () => {
         newErrors.current_password = 'กรุณากรอกรหัสผ่านปัจจุบัน';
       }
       
-      if (formData.new_password.length < 6) {
-        newErrors.new_password = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
+      if (formData.new_password.length < 8) {
+        newErrors.new_password = 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร';
+      } else if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(formData.new_password)) {
+        newErrors.new_password = 'รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น';
       }
       
       if (formData.new_password !== formData.confirm_password) {
@@ -170,8 +174,8 @@ const AdminProfile = () => {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('ขนาดไฟล์ต้องไม่เกิน 5MB');
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error('ขนาดไฟล์ต้องไม่เกิน 20MB');
       return;
     }
 
@@ -189,8 +193,8 @@ const AdminProfile = () => {
         };
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUserData));
         
-        // รีโหลดหน้าเพื่ออัปเดตรูปใน layout
-        window.location.reload();
+        // Trigger storage event to update AdminLayout
+        window.dispatchEvent(new Event('storage'));
       }
     } catch (error) {
       console.error('Upload image error:', error);
@@ -222,8 +226,8 @@ const AdminProfile = () => {
         };
         localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(updatedUserData));
         
-        // รีโหลดหน้าเพื่ออัปเดตรูปใน layout
-        window.location.reload();
+        // Trigger storage event to update AdminLayout
+        window.dispatchEvent(new Event('storage'));
       }
     } catch (error) {
       console.error('Delete image error:', error);
@@ -249,16 +253,16 @@ const AdminProfile = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 p-2 sm:p-4 md:p-6">
-      <div className="max-w-4xl mx-auto space-y-4">
+      <div className="max-w-4xl mx-auto space-y-3 sm:space-y-4">
         {/* Header Section */}
-        <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-2xl shadow-lg p-5 text-white">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="relative group">
-                <div className="w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-lg border-2 border-white/30 overflow-hidden">
+        <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-xl sm:rounded-2xl shadow-lg sm:shadow-xl p-3 sm:p-4 md:p-6 text-white">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 md:gap-4 min-w-0">
+              <div className="relative group flex-shrink-0">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-lg border-2 border-white/30 overflow-hidden">
                   {userData?.profile_image ? (
                     <img 
-                      src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}${userData.profile_image}`}
+                      src={userData.profile_image}
                       alt="Profile" 
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -307,17 +311,17 @@ const AdminProfile = () => {
                   className="hidden"
                 />
               </div>
-              <div>
-                <h1 className="text-2xl font-bold mb-1">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl md:text-2xl font-bold mb-1 truncate">
                   {userData?.first_name} {userData?.last_name}
                 </h1>
-                <div className="flex flex-wrap items-center gap-2 text-indigo-100 text-sm">
-                  <span className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-2 py-1 rounded-lg">
-                    <FiMail className="w-3 h-3" />
-                    {userData?.email}
+                <div className="flex flex-wrap items-center gap-1 sm:gap-2 text-indigo-100 text-2xs sm:text-xs md:text-sm">
+                  <span className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg">
+                    <FiMail className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                    <span className="truncate max-w-[120px] sm:max-w-none">{userData?.email}</span>
                   </span>
-                  <span className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-2 py-1 rounded-lg">
-                    <FiShield className="w-3 h-3" />
+                  <span className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg whitespace-nowrap">
+                    <FiShield className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                     ผู้ดูแลระบบ
                   </span>
                 </div>
@@ -326,7 +330,7 @@ const AdminProfile = () => {
             <button
               type="button"
               onClick={() => setIsEditing(!isEditing)}
-              className={`px-4 py-2 rounded-xl font-semibold shadow-md transition-all duration-200 flex items-center gap-2 text-sm ${
+              className={`px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-semibold shadow-md transition-all duration-200 flex items-center gap-1 sm:gap-2 text-xs sm:text-sm flex-shrink-0 ${
                 isEditing 
                   ? 'bg-white/20 backdrop-blur-sm hover:bg-white/30' 
                   : 'bg-white text-indigo-600 hover:shadow-lg'
@@ -335,38 +339,38 @@ const AdminProfile = () => {
             >
               {isEditing ? (
                 <>
-                  <FiX className="w-4 h-4" /> ยกเลิก
+                  <FiX className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="hidden sm:inline">ยกเลิก</span>
                 </>
               ) : (
                 <>
-                  <FiEdit2 className="w-4 h-4" /> แก้ไข
+                  <FiEdit2 className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="hidden sm:inline">แก้ไข</span>
                 </>
               )}
             </button>
           </div>
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl shadow-md p-4 text-white">
-            <div className="flex items-center justify-between mb-2">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                <FiShield className="w-5 h-5" />
+        {/* Stats Cards - แสดง 2 คอลัมน์ในมือถือ */}
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg sm:rounded-xl shadow-md p-3 sm:p-4 text-white">
+            <div className="flex items-center justify-between mb-1 sm:mb-2">
+              <div className="p-1.5 sm:p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <FiShield className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
-            <p className="text-xs font-semibold text-indigo-100">สิทธิ์การใช้งาน</p>
-            <p className="text-2xl font-bold mt-1">Administrator</p>
+            <p className="text-2xs sm:text-xs font-semibold text-indigo-100">สิทธิ์การใช้งาน</p>
+            <p className="text-sm sm:text-xl md:text-2xl font-bold mt-0.5 sm:mt-1">Administrator</p>
           </div>
 
-          <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-md p-4 text-white">
-            <div className="flex items-center justify-between mb-2">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                <FiCalendar className="w-5 h-5" />
+          <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-lg sm:rounded-xl shadow-md p-3 sm:p-4 text-white">
+            <div className="flex items-center justify-between mb-1 sm:mb-2">
+              <div className="p-1.5 sm:p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <FiCalendar className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
-            <p className="text-xs font-semibold text-purple-100">สมาชิกเมื่อ</p>
-            <p className="text-sm font-bold mt-1">
-              {userData?.created_at ? new Date(userData.created_at).toLocaleDateString('th-TH', { 
+            <p className="text-2xs sm:text-xs font-semibold text-purple-100">สมาชิกเมื่อ</p>
+            <p className="text-xs sm:text-sm font-bold mt-0.5 sm:mt-1 break-words">
+              {userData?.createdAt || userData?.created_at ? new Date(userData.createdAt || userData.created_at).toLocaleDateString('th-TH', { 
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric'
@@ -389,50 +393,50 @@ const AdminProfile = () => {
                 </h2>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-4 rounded-xl border border-indigo-200">
+                  <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-3 sm:p-4 rounded-xl border border-indigo-200">
                     <div className="flex items-center mb-2">
                       <div className="p-1.5 bg-indigo-500 rounded-lg mr-2">
                         <FiUser className="text-white w-4 h-4" />
                       </div>
-                      <label className="text-xs font-semibold text-indigo-900">ชื่อ</label>
+                      <label className="text-xs sm:text-sm font-semibold text-indigo-900">ชื่อ</label>
                     </div>
                     <p className="text-base font-bold text-gray-900">{userData?.first_name || 'ไม่ระบุ'}</p>
                   </div>
 
-                  <div className="bg-gradient-to-br from-purple-50 to-pink-50 p-4 rounded-xl border border-purple-200">
+                  <div className="bg-gradient-to-br from-purple-50 to-pink-50 p-3 sm:p-4 rounded-xl border border-purple-200">
                     <div className="flex items-center mb-2">
                       <div className="p-1.5 bg-purple-500 rounded-lg mr-2">
                         <FiUser className="text-white w-4 h-4" />
                       </div>
-                      <label className="text-xs font-semibold text-purple-900">นามสกุล</label>
+                      <label className="text-xs sm:text-sm font-semibold text-purple-900">นามสกุล</label>
                     </div>
-                    <p className="text-base font-bold text-gray-900">{userData?.last_name || 'ไม่ระบุ'}</p>
+                    <p className="text-sm sm:text-base font-bold text-gray-900">{userData?.last_name || 'ไม่ระบุ'}</p>
                   </div>
 
-                  <div className="bg-gradient-to-br from-pink-50 to-red-50 p-4 rounded-xl border border-pink-200 md:col-span-2">
+                  <div className="bg-gradient-to-br from-pink-50 to-red-50 p-3 sm:p-4 rounded-xl border border-pink-200 md:col-span-2">
                     <div className="flex items-center mb-2">
                       <div className="p-1.5 bg-pink-500 rounded-lg mr-2">
                         <FiMail className="text-white w-4 h-4" />
                       </div>
-                      <label className="text-xs font-semibold text-pink-900">อีเมล</label>
+                      <label className="text-xs sm:text-sm font-semibold text-pink-900">อีเมล</label>
                     </div>
-                    <p className="text-base font-bold text-gray-900">{userData?.email || 'ไม่ระบุ'}</p>
+                    <p className="text-xs sm:text-sm md:text-base font-bold text-gray-900 break-all">{userData?.email || 'ไม่ระบุ'}</p>
                   </div>
                 </div>
               </div>
             ) : (
               // Edit Mode
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+              <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+                <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3 sm:mb-4 flex items-center gap-2">
                   <div className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg">
-                    <FiEdit2 className="text-white w-4 h-4" />
+                    <FiEdit2 className="text-white w-3 h-3 sm:w-4 sm:h-4" />
                   </div>
                   แก้ไขข้อมูลส่วนตัว
                 </h2>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
                       ชื่อ <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -440,7 +444,7 @@ const AdminProfile = () => {
                       name="first_name"
                       value={formData.first_name}
                       onChange={handleChange}
-                      className={`w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
+                      className={`mobile-touch-target w-full px-3 sm:px-4 py-2 sm:py-2.5 text-sm sm:text-base border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
                         errors.first_name ? 'border-red-500' : 'border-gray-300'
                       }`}
                       placeholder="กรอกชื่อ"
@@ -451,7 +455,7 @@ const AdminProfile = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
                       นามสกุล <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -459,7 +463,7 @@ const AdminProfile = () => {
                       name="last_name"
                       value={formData.last_name}
                       onChange={handleChange}
-                      className={`w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
+                      className={`mobile-touch-target w-full px-3 sm:px-4 py-2 sm:py-2.5 text-sm sm:text-base border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
                         errors.last_name ? 'border-red-500' : 'border-gray-300'
                       }`}
                       placeholder="กรอกนามสกุล"
@@ -470,7 +474,7 @@ const AdminProfile = () => {
                   </div>
 
                   <div className="md:col-span-2">
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
                       อีเมล <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -478,7 +482,7 @@ const AdminProfile = () => {
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
-                      className={`w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
+                      className={`mobile-touch-target w-full px-3 sm:px-4 py-2 sm:py-2.5 text-sm sm:text-base border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
                         errors.email ? 'border-red-500' : 'border-gray-300'
                       }`}
                       placeholder="กรอกอีเมล"
@@ -490,17 +494,17 @@ const AdminProfile = () => {
                 </div>
 
                 {/* Change Password Section */}
-                <div className="border-t border-gray-200 pt-6">
-                  <h3 className="text-md font-bold text-gray-800 mb-4 flex items-center gap-2">
+                <div className="border-t border-gray-200 pt-4 sm:pt-6">
+                  <h3 className="text-sm sm:text-base md:text-md font-bold text-gray-800 mb-3 sm:mb-4 flex items-center gap-2">
                     <div className="p-1.5 bg-gradient-to-br from-orange-500 to-red-600 rounded-lg">
-                      <FiLock className="text-white w-4 h-4" />
+                      <FiLock className="text-white w-3 h-3 sm:w-4 sm:h-4" />
                     </div>
                     เปลี่ยนรหัสผ่าน (ถ้าต้องการ)
                   </h3>
 
-                  <div className="grid grid-cols-1 gap-4">
+                  <div className="grid grid-cols-1 gap-3 sm:gap-4">
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-2">
                         รหัสผ่านปัจจุบัน
                       </label>
                       <div className="relative">
@@ -509,7 +513,7 @@ const AdminProfile = () => {
                           name="current_password"
                           value={formData.current_password}
                           onChange={handleChange}
-                          className={`w-full px-4 py-2.5 pr-10 border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
+                          className={`mobile-touch-target w-full px-3 sm:px-4 py-2 sm:py-2.5 pr-10 text-sm sm:text-base border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all ${
                             errors.current_password ? 'border-red-500' : 'border-gray-300'
                           }`}
                           placeholder="กรอกรหัสผ่านปัจจุบัน"
@@ -517,7 +521,7 @@ const AdminProfile = () => {
                         <button
                           type="button"
                           onClick={() => setShowPassword({...showPassword, current: !showPassword.current})}
-                          className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                          className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700 p-1"
                         >
                           {showPassword.current ? <FiEyeOff /> : <FiEye />}
                         </button>
@@ -586,7 +590,7 @@ const AdminProfile = () => {
                 </div>
 
                 {/* Submit Button */}
-                <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+                <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-gray-200">
                   <button
                     type="button"
                     onClick={() => {
@@ -601,14 +605,14 @@ const AdminProfile = () => {
                       });
                       setErrors({});
                     }}
-                    className="px-6 py-2.5 border border-gray-300 rounded-xl font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-200"
+                    className="mobile-touch-target w-full sm:w-auto px-4 sm:px-6 py-2.5 text-sm sm:text-base border border-gray-300 rounded-xl font-semibold text-gray-700 hover:bg-gray-50 transition-all duration-200"
                     disabled={isLoading}
                   >
                     ยกเลิก
                   </button>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-200 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="mobile-touch-target w-full sm:w-auto px-4 sm:px-6 py-2.5 text-sm sm:text-base bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     disabled={isLoading}
                   >
                     {isLoading ? (

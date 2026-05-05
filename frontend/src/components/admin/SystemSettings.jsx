@@ -27,7 +27,17 @@ const SystemSettings = () => {
         // Initialize edited values
         const initialValues = {};
         response.data.forEach(setting => {
-          initialValues[setting.setting_key] = setting.setting_value;
+          // Convert hours to days for display when reminder_unit is 'day'
+          if (setting.setting_key === 'reminder_threshold_hours') {
+            const reminderUnit = response.data.find(s => s.setting_key === 'reminder_unit')?.setting_value || 'day';
+            if (reminderUnit === 'day') {
+              initialValues[setting.setting_key] = String(Math.round(parseInt(setting.setting_value) / 24));
+            } else {
+              initialValues[setting.setting_key] = setting.setting_value;
+            }
+          } else {
+            initialValues[setting.setting_key] = setting.setting_value;
+          }
         });
         setEditedValues(initialValues);
       }
@@ -40,13 +50,76 @@ const SystemSettings = () => {
   };
 
   const handleValueChange = (key, value) => {
-    setEditedValues(prev => ({
-      ...prev,
-      [key]: value
-    }));
+    setEditedValues(prev => {
+      const newValues = { ...prev, [key]: value };
+      
+      // When penalty_type changes, sync reminder_unit and convert threshold
+      if (key === 'penalty_type') {
+        const currentThreshold = parseInt(prev['reminder_threshold_hours']) || 0;
+        const currentReminderUnit = prev['reminder_unit'] || 'day';
+        
+        // Sync reminder_unit with penalty_type
+        newValues['reminder_unit'] = value;
+        
+        // Convert threshold value
+        if (value === 'day' && currentReminderUnit === 'hour') {
+          // Converting from hour to day: divide by 24
+          newValues['reminder_threshold_hours'] = String(Math.max(1, Math.round(currentThreshold / 24)));
+        } else if (value === 'hour' && currentReminderUnit === 'day') {
+          // Converting from day to hour: multiply by 24
+          newValues['reminder_threshold_hours'] = String(currentThreshold * 24);
+        }
+      }
+      
+      // When reminder_unit changes, sync penalty_type and convert the threshold value
+      if (key === 'reminder_unit') {
+        const currentThreshold = parseInt(prev['reminder_threshold_hours']) || 0;
+        const currentPenaltyType = prev['penalty_type'] || 'hour';
+        
+        // Sync penalty_type with reminder_unit
+        newValues['penalty_type'] = value;
+        
+        // Convert threshold value
+        if (value === 'day' && prev['reminder_unit'] === 'hour') {
+          // Converting from hour to day: divide by 24
+          newValues['reminder_threshold_hours'] = String(Math.max(1, Math.round(currentThreshold / 24)));
+        } else if (value === 'hour' && prev['reminder_unit'] === 'day') {
+          // Converting from day to hour: multiply by 24
+          newValues['reminder_threshold_hours'] = String(currentThreshold * 24);
+        }
+      }
+      
+      // Show warning when reminder_threshold_hours exceeds limit
+      if (key === 'reminder_threshold_hours') {
+        const reminderUnit = newValues['reminder_unit'] || 'day';
+        const thresholdValue = parseInt(value) || 0;
+        
+        if (reminderUnit === 'day' && thresholdValue > 3) {
+          toast.warning('คำเตือน: ขอบเขตงานคือ 1-3 วันเท่านั้น การใส่ค่าเกิน 3 วันอาจทำให้เกิดปัญหา');
+        }
+      }
+      
+      return newValues;
+    });
   };
 
   const handleSave = async (key) => {
+    // Validate reminder_threshold_hours when reminder_unit is 'day'
+    if (key === 'reminder_threshold_hours') {
+      const reminderUnit = editedValues['reminder_unit'] || 'day';
+      const thresholdValue = parseInt(editedValues[key]) || 0;
+      
+      if (reminderUnit === 'day' && thresholdValue > 3) {
+        toast.error('กรุณาระบุจำนวนวัน 1-3 วันเท่านั้น (ไม่ควรเกิน 3 วัน)');
+        return;
+      }
+      
+      if (reminderUnit === 'day' && thresholdValue < 1) {
+        toast.error('กรุณาระบุจำนวนวันอย่างน้อย 1 วัน');
+        return;
+      }
+    }
+    
     // แสดง Confirmation Modal
     setConfirmModal({ show: true, settingKey: key });
   };
@@ -57,15 +130,25 @@ const SystemSettings = () => {
 
     setSaving(prev => ({ ...prev, [key]: true }));
     try {
-      const response = await updateSetting(key, editedValues[key]);
+      // Convert days to hours before saving if needed
+      let valueToSave = editedValues[key];
+      if (key === 'reminder_threshold_hours') {
+        const reminderUnit = editedValues['reminder_unit'] || 'day';
+        if (reminderUnit === 'day') {
+          // Convert days to hours
+          valueToSave = String(parseInt(editedValues[key]) * 24);
+        }
+      }
+      
+      const response = await updateSetting(key, valueToSave);
       if (response.success) {
         toast.success('บันทึกการตั้งค่าสำเร็จ');
         
-        // Update local state
+        // Update local state with the actual saved value (in hours for reminder_threshold_hours)
         setSettings(prev =>
           prev.map(s =>
             s.setting_key === key
-              ? { ...s, setting_value: editedValues[key] }
+              ? { ...s, setting_value: valueToSave }
               : s
           )
         );
@@ -109,6 +192,27 @@ const SystemSettings = () => {
         return 'ค่าปรับต่อชั่วโมง (เครดิต)';
       }
     }
+    
+    // Dynamic label for reminder_threshold_hours based on reminder_unit
+    if (setting.setting_key === 'reminder_threshold_hours') {
+      const reminderUnit = editedValues['reminder_unit'] || 'day';
+      if (reminderUnit === 'day') {
+        return 'จำนวนวันล่วงหน้าสำหรับการแจ้งเตือน (1-3 วัน)';
+      } else {
+        return 'จำนวนชั่วโมงล่วงหน้าสำหรับการแจ้งเตือน (1-72 ชม.)';
+      }
+    }
+    
+    // Dynamic label for max_borrow_days based on penalty_type
+    if (setting.setting_key === 'max_borrow_days') {
+      const penaltyType = editedValues['penalty_type'] || 'day';
+      if (penaltyType === 'day') {
+        return 'จำนวนวันสูงสุดในการยืม (รายวัน)';
+      } else {
+        return 'จำนวนชั่วโมงสูงสุดในการยืม (รายชั่วโมง)';
+      }
+    }
+    
     return setting.description || setting.setting_key;
   };
 
@@ -118,6 +222,28 @@ const SystemSettings = () => {
 
     // Special case for penalty_type - use dropdown
     if (setting_key === 'penalty_type') {
+      return (
+        <div className="flex-1">
+          <select
+            value={value}
+            onChange={(e) => handleValueChange(setting_key, e.target.value)}
+            className="w-full px-4 py-3 border-2 border-indigo-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all bg-white font-medium text-gray-700"
+          >
+            <option value="day">📅 รายวัน (day) - แยกวันเต็ม + ชั่วโมงเศษ</option>
+            <option value="hour">⏰ รายชั่วโมง (hour) - คิดทุกชั่วโมง</option>
+          </select>
+          <p className="mt-2 text-xs text-gray-500">
+            💡 {value === 'day' 
+              ? 'รายวัน: 25 ชม. = 1 วัน + 1 ชม. → คำนวณทั้ง 2 ส่วน (240 + 10 = 250 เครดิต)' 
+              : 'รายชั่วโมง: 25 ชม. = 25 ชม. × 10 = 250 เครดิต'
+            }
+          </p>
+        </div>
+      );
+    }
+    
+    // Special case for reminder_unit - use dropdown
+    if (setting_key === 'reminder_unit') {
       return (
         <select
           value={value}
@@ -158,6 +284,58 @@ const SystemSettings = () => {
         );
 
       case 'number':
+        // Special handling for reminder_threshold_hours
+        if (setting_key === 'reminder_threshold_hours') {
+          const reminderUnit = editedValues['reminder_unit'] || 'day';
+          const min = reminderUnit === 'day' ? '1' : '1';
+          const max = reminderUnit === 'day' ? '3' : '72';
+          
+          return (
+            <div className="flex-1">
+              <input
+                type="number"
+                value={value}
+                onChange={(e) => handleValueChange(setting_key, e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                min={min}
+                max={max}
+                step="1"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                {reminderUnit === 'day' 
+                  ? 'ระบุเป็นวัน: 1 วัน, 2 วัน, หรือ 3 วัน (จำกัด 1-3 วันเท่านั้น)'
+                  : 'ระบุจำนวนชั่วโมง: 1-72 ชั่วโมง'}
+              </p>
+            </div>
+          );
+        }
+        
+        // Special handling for max_borrow_days based on penalty_type
+        if (setting_key === 'max_borrow_days') {
+          const penaltyType = editedValues['penalty_type'] || 'day';
+          const min = '1';
+          const max = penaltyType === 'day' ? '365' : '8760'; // 365 days or 8760 hours (1 year)
+          
+          return (
+            <div className="flex-1">
+              <input
+                type="number"
+                value={value}
+                onChange={(e) => handleValueChange(setting_key, e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                min={min}
+                max={max}
+                step="1"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                {penaltyType === 'day' 
+                  ? 'ระบุเป็นวัน: เช่น 7 วัน, 14 วัน, 30 วัน (จำกัด 1-365 วัน)'
+                  : 'ระบุเป็นชั่วโมง: เช่น 24 ชม., 48 ชม., 168 ชม. (จำกัด 1-8760 ชม.)'}
+              </p>
+            </div>
+          );
+        }
+        
         return (
           <input
             type="number"
@@ -187,7 +365,25 @@ const SystemSettings = () => {
 
   const hasChanged = (key) => {
     const original = settings.find(s => s.setting_key === key);
-    return original && editedValues[key] !== original.setting_value;
+    if (!original) return false;
+    
+    // Special handling for reminder_threshold_hours
+    if (key === 'reminder_threshold_hours') {
+      const reminderUnit = editedValues['reminder_unit'] || 'day';
+      const editedValue = editedValues[key];
+      const originalValue = original.setting_value;
+      
+      if (reminderUnit === 'day') {
+        // Compare days: convert original hours to days for comparison
+        const originalDays = String(Math.round(parseInt(originalValue) / 24));
+        return editedValue !== originalDays;
+      } else {
+        // Compare hours directly
+        return editedValue !== originalValue;
+      }
+    }
+    
+    return editedValues[key] !== original.setting_value;
   };
 
   if (loading) {
@@ -205,24 +401,46 @@ const SystemSettings = () => {
     <div className="min-h-screen bg-gray-50 p-2 sm:p-4 md:p-6">
       <div className="max-w-5xl mx-auto">
         {/* Header */}
-        <div className="mb-6 md:mb-8">
-          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-4 md:p-6 text-white shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div className="flex items-center space-x-3 md:space-x-4">
-                <div className="bg-white/20 backdrop-blur-sm p-2 md:p-3 rounded-xl border border-white/30">
-                  <FiSettings className="w-6 h-6 md:w-8 md:h-8 text-white" />
+        <div className="mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
+            {/* Desktop Layout */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between gap-3">
+              <div className="flex items-center space-x-4">
+                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30 flex-shrink-0">
+                  <FiSettings className="w-8 h-8 text-white" />
                 </div>
                 <div>
-                  <h1 className="text-2xl md:text-3xl font-bold text-white drop-shadow-lg">ตั้งค่าระบบ</h1>
-                  <p className="text-sm md:text-base text-indigo-100 mt-1 font-medium">จัดการการตั้งค่าต่างๆ ของระบบ</p>
+                  <h1 className="text-2xl lg:text-3xl font-bold text-white drop-shadow-lg">ตั้งค่าระบบ</h1>
+                  <p className="text-base text-indigo-100 mt-1 font-medium">จัดการการตั้งค่าต่างๆ ของระบบ</p>
                 </div>
               </div>
               <button
                 onClick={fetchSettings}
-                className="bg-white/20 hover:bg-white/30 p-2 md:p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+                className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30 flex-shrink-0"
               >
-                <FiRefreshCw className="w-4 h-4 md:w-5 md:h-5 text-white" />
+                <FiRefreshCw className="w-6 h-6 text-white" />
               </button>
+            </div>
+
+            {/* Mobile Layout */}
+            <div className="lg:hidden">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg border border-white/30 flex-shrink-0">
+                    <FiSettings className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold text-white truncate">ตั้งค่าระบบ</h1>
+                    <p className="text-xs text-indigo-100 truncate">จัดการการตั้งค่าต่างๆ ของระบบ</p>
+                  </div>
+                </div>
+                <button
+                  onClick={fetchSettings}
+                  className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30 flex-shrink-0 ml-2"
+                >
+                  <FiRefreshCw className="w-4 h-4 text-white" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -296,9 +514,34 @@ const SystemSettings = () => {
               <ul className="text-sm text-blue-800 space-y-1">
                 <li>• <strong>เครดิตเริ่มต้น:</strong> จะใช้เป็นเครดิตสำหรับผู้ใช้ใหม่ที่สมัครสมาชิก</li>
                 <li>• <strong>ค่าปรับ:</strong> จำนวนเครดิตที่หักเมื่อคืนช้า (คำนวณตามประเภทที่เลือก: รายวันหรือรายชั่วโมง)</li>
-                <li>• <strong>ประเภทการคำนวณค่าปรับ:</strong> เลือก "day" สำหรับคิดค่าปรับรายวัน หรือ "hour" สำหรับคิดค่าปรับรายชั่วโมง</li>
+                <li className="bg-indigo-50 p-3 rounded-lg border border-indigo-200">
+                  <strong className="text-indigo-900">📊 ประเภทการคำนวณค่าปรับ:</strong>
+                  <div className="mt-2 ml-4 space-y-1">
+                    <div>• <strong>รายวัน (day):</strong> แยกคำนวณวันเต็ม + ชั่วโมงเศษ (ละเอียดและยุติธรรม)</div>
+                    <div className="ml-4 text-xs text-gray-600">
+                      ตัวอย่าง ค่าปรับ 240 เครดิต/วัน (= 10 เครดิต/ชม.)<br/>
+                      คืนช้า 25 ชม. = <strong>1 วัน (24 ชม.)</strong> + <strong>1 ชม.</strong><br/>
+                      → 1 × 240 + 1 × 10 = <strong>250 เครดิต</strong>
+                    </div>
+                    <div>• <strong>รายชั่วโมง (hour):</strong> คำนวณเป็นชั่วโมง - นับทุกชั่วโมงที่เกิน</div>
+                    <div className="ml-4 text-xs text-gray-600">
+                      ตัวอย่าง ค่าปรับ 10 เครดิต/ชม.<br/>
+                      คืนช้า 25 ชม. = 25 × 10 = <strong>250 เครดิต</strong>
+                    </div>
+                    <div className="text-indigo-600 font-medium mt-2">⚠️ การเปลี่ยนค่านี้จะเปลี่ยนหน่วยการแจ้งเตือนและค่าเวลาล่วงหน้าตามอัตโนมัติ</div>
+                  </div>
+                </li>
+                <li>• <strong>หน่วยการแจ้งเตือน:</strong> จะเปลี่ยนตามประเภทการคำนวณค่าปรับโดยอัตโนมัติ เพื่อความสอดคล้องกัน</li>
+                <li>• <strong>เวลาล่วงหน้าสำหรับการแจ้งเตือน:</strong> เมื่อเป็น "day" ใส่เป็นจำนวนวัน (1-3 วัน), เมื่อเป็น "hour" ใส่เป็นชั่วโมง (1-72 ชม.)</li>
                 <li>• <strong>ชื่อระบบ:</strong> แสดงในหน้าหลักและหน้าต่างๆ ของระบบ</li>
-                <li>• <strong>จำนวนวันยืมสูงสุด:</strong> กำหนดระยะเวลาการยืมสูงสุด</li>
+                <li className="bg-purple-50 p-3 rounded-lg border border-purple-200">
+                  <strong className="text-purple-900">⏱️ จำนวนเวลาสูงสุดในการยืม:</strong>
+                  <div className="mt-2 ml-4 space-y-1 text-xs">
+                    <div>• เมื่อประเภทค่าปรับเป็น <strong>รายวัน</strong> → ระบุเป็น <strong>จำนวนวัน</strong> (เช่น 7, 14, 30 วัน)</div>
+                    <div>• เมื่อประเภทค่าปรับเป็น <strong>รายชั่วโมง</strong> → ระบุเป็น <strong>จำนวนชั่วโมง</strong> (เช่น 24, 48, 168 ชม.)</div>
+                    <div className="text-purple-600 font-medium mt-1">💡 หน่วยจะเปลี่ยนตามประเภทการคำนวณค่าปรับโดยอัตโนมัติ</div>
+                  </div>
+                </li>
                 <li>• <strong>อนุญาตให้สมัครสมาชิก:</strong> เปิด/ปิดการสมัครสมาชิกใหม่</li>
               </ul>
             </div>

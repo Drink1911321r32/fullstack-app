@@ -18,6 +18,7 @@ exports.getAllEquipment = async (req, res) => {
     const query = `
       SELECT 
         e.*,
+        e.unit,
         et.type_name,
         et.type_name as category_name,
         et.usage_type,
@@ -44,16 +45,17 @@ exports.getAllEquipment = async (req, res) => {
         COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) as quantity_repairing,
         COUNT(CASE WHEN ei.status = 'Damaged' THEN 1 END) as quantity_damaged,
         COUNT(CASE WHEN ei.status = 'Lost' THEN 1 END) as quantity_lost,
-        -- คำนวณ status รวมของอุปกรณ์ตามลำดับความสำคัญ
+        -- คำนวณ status รวมของอุปกรณ์ โดยแสดง "พร้อมใช้งาน" ถ้ามีชิ้น Available
+        -- และแสดงสถานะอื่นๆ เฉพาะเมื่อไม่มีชิ้น Available เลย
         CASE
           WHEN et.usage_type = 'Loan' THEN
             CASE
+              WHEN COUNT(CASE WHEN ei.status = 'Available' THEN 1 END) > 0 THEN 'Available'
               WHEN COUNT(CASE WHEN ei.status = 'Borrowed' THEN 1 END) > 0 THEN 'Borrowed'
               WHEN COUNT(CASE WHEN ei.status = 'Reserved' THEN 1 END) > 0 THEN 'Reserved'
+              WHEN COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) > 0 THEN 'Maintenance'
               WHEN COUNT(CASE WHEN ei.status = 'Damaged' THEN 1 END) > 0 THEN 'Damaged'
               WHEN COUNT(CASE WHEN ei.status = 'Lost' THEN 1 END) > 0 THEN 'Lost'
-              WHEN COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) > 0 THEN 'Maintenance'
-              WHEN COUNT(CASE WHEN ei.status = 'Available' THEN 1 END) > 0 THEN 'Available'
               ELSE 'Available'
             END
           ELSE 'Available'
@@ -62,26 +64,21 @@ exports.getAllEquipment = async (req, res) => {
       LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN equipment_items ei ON e.equipment_id = ei.equipment_id
       GROUP BY e.equipment_id
-      HAVING (MAX(et.usage_type) = 'Loan' AND COUNT(ei.item_id) > 0) 
-          OR (MAX(et.usage_type) = 'Disbursement' AND MAX(e.quantity) > 0)
     `;
     
     const [rows] = await pool.query(query);
     
-    // Debug: Log status calculation
-    console.log('📊 Equipment with calculated status:', rows.map(r => ({
-      id: r.equipment_id,
-      name: r.equipment_name,
-      status: r.status,
-      borrowed: r.quantity_borrowed,
-      available: r.quantity_available,
-      damaged: r.quantity_damaged,
-      lost: r.quantity_lost
-    })));
+    // แก้ไข image_path ให้มี /uploads/ นำหน้าเสมอ (fix สำหรับ production)
+    const fixedRows = rows.map(row => {
+      if (row.image_path && !row.image_path.startsWith('/uploads/')) {
+        row.image_path = '/uploads/equipment/' + row.image_path.replace(/^\/+|equipment\/+/g, '');
+      }
+      return row;
+    });
     
     return res.status(200).json({
       success: true,
-      data: rows
+      data: fixedRows
     });
   } catch (error) {
     console.error('Error fetching equipment:', error);
@@ -231,6 +228,18 @@ exports.getEquipmentById = async (req, res) => {
 // เพิ่มอุปกรณ์ใหม่
 exports.createEquipment = async (req, res) => {
   try {
+    // 🔍 เพิ่ม log เพื่อเช็กว่า multer รับไฟล์หรือไม่
+    // console.log('📁 FILE:', req.file);
+    // console.log('📝 BODY:', req.body);
+    
+    // ✅ ตรวจสอบว่ามีไฟล์อัพโหลดมาหรือไม่ (optional - ลบบรรทัดนี้ถ้าไม่บังคับให้มีรูป)
+    // if (!req.file) {
+    //   return res.status(400).json({ 
+    //     success: false,
+    //     message: 'กรุณาอัพโหลดรูปภาพอุปกรณ์' 
+    //   });
+    // }
+    
     const { 
       equipment_name,
       model,
@@ -238,6 +247,7 @@ exports.createEquipment = async (req, res) => {
       status,
       credit,
       quantity,
+      unit,
       purchase_date,
       warranty_expiry
     } = req.body;
@@ -275,6 +285,7 @@ exports.createEquipment = async (req, res) => {
     
     let image_path = null;
     if (req.file) {
+      // ใช้ /uploads/equipment/ สำหรับ path ที่ถูกต้อง
       image_path = `/uploads/equipment/${req.file.filename}`;
     }
     
@@ -287,10 +298,11 @@ exports.createEquipment = async (req, res) => {
         status,
         credit, 
         quantity,
+        unit,
         purchase_date,
         warranty_expiry,
         image_path
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     
     const [result] = await pool.query(query, [
@@ -300,6 +312,7 @@ exports.createEquipment = async (req, res) => {
       status || 'Available',
       finalCredit,
       parseInt(quantity) || 1,
+      unit || 'ชิ้น',
       purchase_date || null,
       warranty_expiry || null,
       image_path
@@ -370,6 +383,10 @@ exports.createEquipment = async (req, res) => {
 // อัพเดทอุปกรณ์ตาม ID
 exports.updateEquipment = async (req, res) => {
   try {
+    // 🔍 เพิ่ม log เพื่อเช็กว่า multer รับไฟล์หรือไม่
+    // console.log('📁 FILE (UPDATE):', req.file);
+    // console.log('📝 BODY (UPDATE):', req.body);
+    
     const { id } = req.params;
     const { 
       equipment_name,
@@ -378,6 +395,7 @@ exports.updateEquipment = async (req, res) => {
       status,
       credit,
       quantity,
+      unit,
       purchase_date,
       warranty_expiry
     } = req.body;
@@ -392,6 +410,7 @@ exports.updateEquipment = async (req, res) => {
     // ตรวจสอบว่ามีการอัพโหลดรูปภาพใหม่หรือไม่
     let image_path = equipment[0].image_path;
     if (req.file) {
+      // ใช้ /uploads/equipment/ สำหรับ path ที่ถูกต้อง
       image_path = `/uploads/equipment/${req.file.filename}`;
     }
     
@@ -404,6 +423,7 @@ exports.updateEquipment = async (req, res) => {
         status = ?,
         credit = ?,
         quantity = ?,
+        unit = ?,
         purchase_date = ?,
         warranty_expiry = ?,
         image_path = ?
@@ -417,6 +437,7 @@ exports.updateEquipment = async (req, res) => {
       status || equipment[0].status,
       credit !== undefined ? credit : equipment[0].credit,
       quantity !== undefined ? quantity : equipment[0].quantity,
+      unit !== undefined ? unit : (equipment[0].unit || 'ชิ้น'),
       purchase_date !== undefined ? purchase_date : equipment[0].purchase_date,
       warranty_expiry !== undefined ? warranty_expiry : equipment[0].warranty_expiry,
       image_path,
@@ -704,6 +725,9 @@ exports.searchEquipment = async (req, res) => {
       );
     }
     
+    // แปลง search query เป็นตัวพิมพ์เล็กสำหรับ case-insensitive search
+    const searchLower = `%${searchQuery.toLowerCase()}%`;
+    
     const [rows] = await pool.query(`
       SELECT 
         e.*,
@@ -714,9 +738,11 @@ exports.searchEquipment = async (req, res) => {
       FROM equipments e
       LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN equipment_items ei ON e.equipment_id = ei.equipment_id
-      WHERE e.equipment_name LIKE ? OR e.model LIKE ? OR et.type_name LIKE ?
+      WHERE LOWER(e.equipment_name) LIKE ? 
+         OR LOWER(e.model) LIKE ? 
+         OR LOWER(et.type_name) LIKE ?
       GROUP BY e.equipment_id
-    `, [`%${searchQuery}%`, `%${searchQuery}%`, `%${searchQuery}%`]);
+    `, [searchLower, searchLower, searchLower]);
     
     res.json(formatSuccessResponse(rows, `พบ ${rows.length} รายการ`));
   } catch (error) {
@@ -764,7 +790,7 @@ exports.getEquipmentCategories = async (req, res) => {
 // ส่งออกข้อมูลคลังอุปกรณ์เป็น Excel
 exports.exportInventoryExcel = async (req, res) => {
   try {
-    // ดึงข้อมูลอุปกรณ์ทั้งหมดพร้อมสถิติและประเภท
+    // ดึงข้อมูลอุปกรณ์ด้วย logic เดียวกับหน้า Inventory เพื่อให้ข้อมูลตรงกัน
     const query = `
       SELECT 
         e.equipment_id,
@@ -796,16 +822,17 @@ exports.exportInventoryExcel = async (req, res) => {
         COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) as quantity_repairing,
         COUNT(CASE WHEN ei.status = 'Damaged' THEN 1 END) as quantity_damaged,
         COUNT(CASE WHEN ei.status = 'Lost' THEN 1 END) as quantity_lost,
-        -- คำนวณ status รวมของอุปกรณ์ตามลำดับความสำคัญ
+        -- คำนวณ status รวมของอุปกรณ์ โดยแสดง "พร้อมใช้งาน" ถ้ามีชิ้น Available
+        -- และแสดงสถานะอื่นๆ เฉพาะเมื่อไม่มีชิ้น Available เลย
         CASE
           WHEN et.usage_type = 'Loan' THEN
             CASE
+              WHEN COUNT(CASE WHEN ei.status = 'Available' THEN 1 END) > 0 THEN 'Available'
               WHEN COUNT(CASE WHEN ei.status = 'Borrowed' THEN 1 END) > 0 THEN 'Borrowed'
               WHEN COUNT(CASE WHEN ei.status = 'Reserved' THEN 1 END) > 0 THEN 'Reserved'
+              WHEN COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) > 0 THEN 'Maintenance'
               WHEN COUNT(CASE WHEN ei.status = 'Damaged' THEN 1 END) > 0 THEN 'Damaged'
               WHEN COUNT(CASE WHEN ei.status = 'Lost' THEN 1 END) > 0 THEN 'Lost'
-              WHEN COUNT(CASE WHEN ei.status = 'Maintenance' THEN 1 END) > 0 THEN 'Maintenance'
-              WHEN COUNT(CASE WHEN ei.status = 'Available' THEN 1 END) > 0 THEN 'Available'
               ELSE 'Available'
             END
           ELSE 'Available'
@@ -814,8 +841,6 @@ exports.exportInventoryExcel = async (req, res) => {
       LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN equipment_items ei ON e.equipment_id = ei.equipment_id
       GROUP BY e.equipment_id
-      HAVING (MAX(et.usage_type) = 'Loan' AND COUNT(ei.item_id) > 0) 
-          OR (MAX(et.usage_type) = 'Disbursement' AND MAX(e.quantity) > 0)
       ORDER BY et.usage_type, e.equipment_name ASC
     `;
     

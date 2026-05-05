@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Import responsive utilities */
+@import './styles/responsive-utilities.css';
+
+/* Import admin mobile optimized styles */
+@import './styles/adminMobileOptimized.css';
+
+/* Import print quality enhancements */
+@import './styles/print-quality.css';
+
+/* ========================================
+   BASIC STYLING
+======================================== */
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
 @keyframes slideInRight {
   from {
     opacity: 0;
@@ -30,6 +54,17 @@
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -139,6 +174,14 @@
 
 .animation-delay-4000 {
   animation-delay: 4s;
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.animate-slideUp {
+  animation: slideUp 0.3s ease-out;
 }
 
 .line-clamp-1 {

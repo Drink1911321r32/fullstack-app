@@ -6,6 +6,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    hmr: {
+      overlay: false,
+      clientPort: 5173,
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
@@ -14,6 +18,7 @@ export default defineConfig({
       }
     }
   },
+  logLevel: 'silent',
   build: {
     outDir: 'dist',
     assetsDir: 'assets',

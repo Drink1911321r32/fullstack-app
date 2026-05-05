@@ -245,35 +245,63 @@ const AdminCreditManagement = () => {
     <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center space-x-4">
-                <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
-                  <FiCreditCard className="w-8 h-8 text-white" />
+        <div className="mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
+            {/* Desktop Layout */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between gap-3">
+              <div className="flex items-center space-x-3 xs:space-x-4">
+                <div className="bg-white/20 backdrop-blur-sm p-2.5 xs:p-3 rounded-lg xs:rounded-xl border border-white/30 flex-shrink-0">
+                  <FiCreditCard className="w-6 h-6 xs:w-7 xs:h-7 md:w-8 md:h-8 text-white" />
                 </div>
                 <div>
-                  <h1 className="text-3xl font-bold text-white drop-shadow-lg">จัดการเครดิตผู้ใช้</h1>
-                  <p className="text-indigo-100 mt-1 font-medium">ควบคุมและจัดการเครดิตของผู้ใช้ในระบบ</p>
+                  <h1 className="text-2xl sm:text-2xl lg:text-3xl font-bold text-white drop-shadow-lg">จัดการเครดิตผู้ใช้</h1>
+                  <p className="text-indigo-100 mt-0.5 xs:mt-1 font-medium text-xs xs:text-sm">ควบคุมและจัดการเครดิตของผู้ใช้ในระบบ</p>
                 </div>
               </div>
-              <div className="flex items-center space-x-3 mt-4 lg:mt-0">
+              <div className="flex items-center gap-2 xs:gap-3 flex-shrink-0">
                 <button
                   onClick={fetchUsers}
-                  className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
+                  className="bg-white/20 hover:bg-white/30 p-2.5 xs:p-3 rounded-lg xs:rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30"
                 >
-                  <FiRefreshCw className="w-5 h-5 text-white" />
+                  <FiRefreshCw className="w-4 h-4 xs:w-5 xs:h-5 text-white" />
                 </button>
-                <button className="bg-white/20 hover:bg-white/30 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30">
-                  <FiDownload className="w-5 h-5 text-white" />
+                <button className="bg-white/20 hover:bg-white/30 p-2.5 xs:p-3 rounded-lg xs:rounded-xl transition-all duration-300 backdrop-blur-sm border border-white/30">
+                  <FiDownload className="w-4 h-4 xs:w-5 xs:h-5 text-white" />
                 </button>
+              </div>
+            </div>
+
+            {/* Mobile Layout */}
+            <div className="lg:hidden">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg border border-white/30 flex-shrink-0">
+                    <FiCreditCard className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold text-white truncate">จัดการเครดิตผู้ใช้</h1>
+                    <p className="text-indigo-100 text-xs truncate">ควบคุมและจัดการเครดิต</p>
+                  </div>
+                </div>
+                <div className="flex gap-2 flex-shrink-0">
+                  <button
+                    onClick={fetchUsers}
+                    className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30"
+                  >
+                    <FiRefreshCw className="w-4 h-4 text-white" />
+                  </button>
+                  <button className="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition-all backdrop-blur-sm border border-white/30">
+                    <FiDownload className="w-4 h-4 text-white" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        {/* Desktop: Grid Layout */}
+        <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 xs:gap-4 sm:gap-6 mb-6 xs:mb-7 sm:mb-8">
           <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6">
             <div className="flex items-center justify-between">
               <div>
@@ -316,18 +344,64 @@ const AdminCreditManagement = () => {
           </div>
         </div>
 
+        {/* Stats Cards - Mobile (Horizontal Scroll) */}
+        <div className="sm:hidden mb-6 overflow-x-auto">
+          <div className="flex gap-3 pb-2">
+            <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-4 min-w-[200px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">ผู้ใช้ทั้งหมด</p>
+                  <p className="text-2xl font-bold text-indigo-600 mt-1">{stats.totalUsers}</p>
+                </div>
+                <div className="bg-indigo-100 p-2 rounded-lg">
+                  <FiUsers className="w-6 h-6 text-indigo-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-4 min-w-[200px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">เครดิตรวม</p>
+                  <p className="text-2xl font-bold text-green-600 mt-1 whitespace-nowrap">
+                    {stats.totalCredits.toFixed(2)}
+                  </p>
+                </div>
+                <div className="bg-green-100 p-2 rounded-lg">
+                  <FiDollarSign className="w-6 h-6 text-green-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-4 min-w-[200px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div className="flex-1">
+                  <p className="text-xs font-medium text-gray-600">เครดิตต่ำ</p>
+                  <p className="text-2xl font-bold text-red-600 mt-1">
+                    {stats.lowCreditUsers}
+                  </p>
+                  <p className="text-2xs text-gray-500 mt-1">น้อยกว่า 30 เครดิต</p>
+                </div>
+                <div className="bg-red-100 p-2 rounded-lg flex-shrink-0 ml-2">
+                  <FiAlertCircle className="w-6 h-6 text-red-600" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Search and Filter */}
-        <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 mb-8">
+        <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-100 p-3 sm:p-6 mb-6 sm:mb-8">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex-1">
               <div className="relative">
-                <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+                <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4 sm:w-5 sm:h-5" />
                 <input
                   type="text"
                   placeholder="ค้นหาผู้ใช้ (ชื่อ, อีเมล)..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full pl-9 sm:pl-10 pr-3 sm:pr-4 py-2 sm:py-3 text-sm border border-gray-300 rounded-lg sm:rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
                 />
               </div>
             </div>
@@ -373,7 +447,7 @@ const AdminCreditManagement = () => {
                             onClick={() => {
                               if (user.profile_image) {
                                 setSelectedImage({
-                                  url: `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}${user.profile_image}`,
+                                  url: `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${user.profile_image}`,
                                   name: `${user.first_name} ${user.last_name}`
                                 });
                                 setShowImageModal(true);
@@ -382,7 +456,7 @@ const AdminCreditManagement = () => {
                           >
                             {user.profile_image ? (
                               <img 
-                                src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}${user.profile_image}`}
+                                src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${user.profile_image}`}
                                 alt={`${user.first_name} ${user.last_name}`}
                                 className="w-full h-full object-cover"
                                 onError={(e) => {

@@ -97,6 +97,18 @@ const BorrowingTransaction = sequelize.define('borrowing_transaction', {
     allowNull: true,
     defaultValue: null,
     comment: 'เครดิตที่ถูกหักจริงตอนยืม (snapshot ณ ขณะนั้น)'
+  },
+  penalty_type: {
+    type: DataTypes.ENUM('day', 'hour'),
+    allowNull: false,
+    defaultValue: 'hour',
+    comment: 'Penalty type at time of borrowing: day (รายวัน) or hour (รายชั่วโมง)'
+  },
+  penalty_unit: {
+    type: DataTypes.ENUM('day', 'hour'),
+    allowNull: false,
+    defaultValue: 'day',
+    comment: 'Reminder unit at time of borrowing: day or hour'
   }
 }, {
   tableName: 'borrowing_transactions',

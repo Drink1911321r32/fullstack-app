@@ -59,8 +59,13 @@ const ResetPassword = () => {
       return false;
     }
 
-    if (formData.password.length < 6) {
-      toast.error('รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+    if (formData.password.length < 8) {
+      toast.error('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร');
+      return false;
+    }
+
+    if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(formData.password)) {
+      toast.error('รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น');
       return false;
     }
 
@@ -95,7 +100,8 @@ const ResetPassword = () => {
 
       if (response.data && response.data.success) {
         toast.success('รีเซ็ตรหัสผ่านสำเร็จ! กำลังพาคุณไปหน้าเข้าสู่ระบบ...', {
-          autoClose: 2000
+          autoClose: false,
+          closeButton: true
         });
         
         // รอ 2 วินาทีแล้วไปหน้า login
@@ -116,7 +122,7 @@ const ResetPassword = () => {
   // แสดง loading ขณะตรวจสอบ token
   if (isVerifying) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen safe-area-top safe-area-bottom bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-8 xs:py-10 sm:py-12 px-4 sm:px-6 lg:px-8">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mb-4"></div>
           <p className="text-gray-600">กำลังตรวจสอบลิงก์...</p>
@@ -128,9 +134,9 @@ const ResetPassword = () => {
   // แสดง error ถ้า token ไม่ถูกต้อง
   if (!isValidToken) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-md w-full">
-          <div className="bg-white rounded-lg shadow-xl p-8 text-center">
+      <div className="min-h-screen safe-area-top safe-area-bottom bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-8 xs:py-10 sm:py-12 px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-md sm:max-w-lg md:max-w-xl">
+          <div className="bg-white rounded-lg shadow-xl p-5 xs:p-6 sm:p-8 text-center">
             <div className="mx-auto h-16 w-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
               <svg className="h-8 w-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -144,14 +150,14 @@ const ResetPassword = () => {
             <div className="space-y-3">
               <button
                 onClick={() => navigate('/forgot-password')}
-                className="w-full py-3 px-4 border border-transparent text-white bg-gradient-to-r from-blue-500 to-indigo-600 
+                className="mobile-touch-target w-full py-3 xs:py-3.5 px-4 border border-transparent text-sm xs:text-base text-white bg-gradient-to-r from-blue-500 to-indigo-600 
                   hover:from-blue-600 hover:to-indigo-700 rounded-lg transition-all duration-200 font-medium shadow-lg"
               >
                 ขอลิงก์รีเซ็ตรหัสผ่านใหม่
               </button>
               <button
                 onClick={() => navigate('/login')}
-                className="w-full py-3 px-4 border border-gray-300 text-gray-700 rounded-lg 
+                className="mobile-touch-target w-full py-3 xs:py-3.5 px-4 border border-gray-300 text-sm xs:text-base text-gray-700 rounded-lg 
                   hover:bg-gray-50 transition-colors duration-200 font-medium"
               >
                 กลับไปหน้าเข้าสู่ระบบ
@@ -164,8 +170,8 @@ const ResetPassword = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+    <div className="min-h-screen safe-area-top safe-area-bottom bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-8 xs:py-10 sm:py-12 px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl space-y-6 xs:space-y-8">
         {/* Header */}
         <div>
           <Link
@@ -180,17 +186,17 @@ const ResetPassword = () => {
             <div className="mx-auto h-16 w-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mb-4">
               <FiLock className="h-8 w-8 text-white" />
             </div>
-            <h2 className="text-3xl font-extrabold text-gray-900">
+            <h2 className="text-2xl xs:text-3xl font-extrabold text-gray-900">
               ตั้งรหัสผ่านใหม่
             </h2>
-            <p className="mt-2 text-sm text-gray-600">
+            <p className="mt-2 text-xs xs:text-sm text-gray-600">
               {userEmail && `สำหรับบัญชี: ${userEmail}`}
             </p>
           </div>
         </div>
 
         {/* Form */}
-        <form className="mt-8 space-y-6 bg-white rounded-lg shadow-xl p-8" onSubmit={handleSubmit}>
+        <form className="mt-6 xs:mt-8 space-y-5 xs:space-y-6 bg-white rounded-lg shadow-xl p-5 xs:p-6 sm:p-8" onSubmit={handleSubmit}>
           {/* Password Field */}
           <div>
             <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
@@ -208,8 +214,8 @@ const ResetPassword = () => {
                 required
                 value={formData.password}
                 onChange={handleChange}
-                className="appearance-none block w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg 
-                  placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                className="mobile-touch-target appearance-none block w-full pl-10 pr-10 py-3 xs:py-3.5 border border-gray-300 rounded-lg 
+                  placeholder-gray-400 text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
                   transition-all duration-200"
                 placeholder="กรอกรหัสผ่านใหม่"
                 disabled={isLoading}
@@ -226,7 +232,7 @@ const ResetPassword = () => {
                 )}
               </button>
             </div>
-            <p className="mt-1 text-xs text-gray-500">รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร</p>
+            <p className="mt-1 text-xs text-gray-500">รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร (ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข)</p>
           </div>
 
           {/* Confirm Password Field */}
@@ -270,8 +276,8 @@ const ResetPassword = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="group relative w-full flex justify-center items-center py-3 px-4 border border-transparent 
-                text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-indigo-600 
+              className="mobile-touch-target group relative w-full flex justify-center items-center py-3 xs:py-3.5 px-4 border border-transparent 
+                text-sm xs:text-base font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-indigo-600 
                 hover:from-blue-600 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 
                 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200
                 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"

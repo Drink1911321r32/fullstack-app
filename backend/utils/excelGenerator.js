@@ -82,9 +82,9 @@ const generateAdminReportExcel = async (reportData, dateRange) => {
       reportData.topEquipment.forEach((item, index) => {
         topEquipmentSheet.addRow([
           index + 1,
-          item.equipment_name,
+          item.equipment_name || item.name || '-',
           item.type_name || '-',
-          item.borrow_count
+          item.borrow_count || item.borrowCount || 0
         ]);
       });
       
@@ -117,14 +117,14 @@ const generateAdminReportExcel = async (reportData, dateRange) => {
       const trendsSheet = workbook.addWorksheet('แนวโน้มการยืม');
       trendsSheet.addRow(['แนวโน้มการยืม-คืน']);
       trendsSheet.addRow([]);
-      trendsSheet.addRow(['วันที่', 'จำนวนการยืม', 'จำนวนการคืน', 'กำลังดำเนินการ']);
+      trendsSheet.addRow(['วันที่', 'จำนวนการยืม', 'จำนวนการคืน', 'เกินกำหนด']);
       
       reportData.borrowingTrends.forEach((item) => {
         trendsSheet.addRow([
           item.date || item.month || '-',
           item.borrowings || 0,
           item.returns || 0,
-          item.active || 0
+          item.overdue || 0
         ]);
       });
       
@@ -136,19 +136,33 @@ const generateAdminReportExcel = async (reportData, dateRange) => {
       const userActivitySheet = workbook.addWorksheet('กิจกรรมผู้ใช้');
       userActivitySheet.addRow(['สรุปกิจกรรมผู้ใช้งาน']);
       userActivitySheet.addRow([]);
-      userActivitySheet.addRow(['ชื่อผู้ใช้', 'ยืมทั้งหมด', 'กำลังดำเนินการ', 'เสร็จสิ้น', 'เกินกำหนด']);
-      
-      reportData.userActivity.forEach((item) => {
-        userActivitySheet.addRow([
-          item.user_name || '-',
-          item.total_borrowings || 0,
-          item.active_borrowings || 0,
-          item.completed_borrowings || 0,
-          item.overdue_count || 0
-        ]);
-      });
-      
-      formatWorksheet(userActivitySheet, [30, 18, 18, 18, 18]);
+      if (reportData.userActivity[0]?.department) {
+        userActivitySheet.addRow(['คณะ/สาขา', 'จำนวนผู้ใช้', 'จำนวนการยืม']);
+
+        reportData.userActivity.forEach((item) => {
+          userActivitySheet.addRow([
+            item.department || '-',
+            item.users || 0,
+            item.borrowings || 0
+          ]);
+        });
+
+        formatWorksheet(userActivitySheet, [45, 18, 18]);
+      } else {
+        userActivitySheet.addRow(['ชื่อผู้ใช้', 'ยืมทั้งหมด', 'กำลังดำเนินการ', 'เสร็จสิ้น', 'เกินกำหนด']);
+
+        reportData.userActivity.forEach((item) => {
+          userActivitySheet.addRow([
+            item.user_name || '-',
+            item.total_borrowings || 0,
+            item.active_borrowings || 0,
+            item.completed_borrowings || 0,
+            item.overdue_count || 0
+          ]);
+        });
+
+        formatWorksheet(userActivitySheet, [30, 18, 18, 18, 18]);
+      }
     }
 
     // Sheet 6: Top Disbursement Equipment
@@ -202,7 +216,7 @@ const generateAdminReportExcel = async (reportData, dateRange) => {
       reportData.disbursementTrends.forEach((item) => {
         disbursementTrendsSheet.addRow([
           item.date || '-',
-          item.total_requests || 0,
+          item.total_requests || item.total || 0,
           item.pending || 0,
           item.approved || 0,
           item.completed || 0,

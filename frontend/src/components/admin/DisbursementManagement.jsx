@@ -21,10 +21,70 @@ const DisbursementManagement = () => {
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [notes, setNotes] = useState('');
+  const [quantityDisbursed, setQuantityDisbursed] = useState('');
 
   useEffect(() => {
     fetchDisbursements();
   }, [filterStatus]);
+
+  // Subscribe to real-time disbursement updates via SSE
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    let eventSource = null;
+
+    const connectSSE = () => {
+      try {
+        eventSource = new EventSource(`/api/disbursements/stream?token=${token}`);
+
+        eventSource.onopen = () => {
+          console.log('✅ Connected to disbursement updates stream');
+        };
+
+        eventSource.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            console.log('📨 Disbursement update received:', data);
+
+            // ถ้าได้รับ event ที่เกี่ยวกับ disbursement เปลี่ยนแปลง
+            if (data.type === 'disbursement-updated') {
+              const { changeType } = data;
+              
+              // อัพเดทข้อมูลเมื่อมีการเปลี่ยนแปลง
+              if (changeType === 'disbursement-created' || 
+                  changeType === 'disbursement-approved' || 
+                  changeType === 'disbursement-rejected') {
+                console.log('🔄 Refreshing disbursement list...');
+                fetchDisbursements();
+              }
+            }
+          } catch (error) {
+            console.error('Error parsing SSE message:', error);
+          }
+        };
+
+        eventSource.onerror = (error) => {
+          console.error('SSE connection error:', error);
+          if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
+        };
+      } catch (error) {
+        console.error('Error creating EventSource:', error);
+      }
+    };
+
+    connectSSE();
+
+    return () => {
+      if (eventSource) {
+        console.log('🔌 Disconnecting from disbursement updates stream');
+        eventSource.close();
+      }
+    };
+  }, []);
 
   const fetchDisbursements = async () => {
     try {
@@ -46,15 +106,32 @@ const DisbursementManagement = () => {
   const handleApprove = async () => {
     if (!selectedDisbursement) return;
 
+    const actualQuantity = quantityDisbursed || selectedDisbursement.quantity_requested;
+    
+    if (actualQuantity <= 0) {
+      toast.error('จำนวนที่จ่ายต้องมากกว่า 0');
+      return;
+    }
+
+    if (actualQuantity > selectedDisbursement.quantity_requested) {
+      toast.error(`ไม่สามารถจ่ายเกินจำนวนที่ขอได้ (ขอ ${selectedDisbursement.quantity_requested} ชิ้น)`);
+      return;
+    }
+
     try {
       setLoading(true);
-      const result = await approveDisbursement(selectedDisbursement.transaction_id, notes);
+      const result = await approveDisbursement(
+        selectedDisbursement.transaction_id, 
+        notes,
+        actualQuantity
+      );
       
       if (result.success) {
         toast.success('อนุมัติคำขอสำเร็จ');
         setShowApproveModal(false);
         setSelectedDisbursement(null);
         setNotes('');
+        setQuantityDisbursed('');
         fetchDisbursements();
       }
     } catch (error) {
@@ -146,10 +223,11 @@ const DisbursementManagement = () => {
   return (
     <div className="min-h-screen bg-gray-50 p-4">
       <div className="max-w-7xl mx-auto">
-        {/* Header Section - ทำให้กระชับ */}
+        {/* Header Section - Desktop */}
         <div className="mb-4">
           <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl shadow-lg p-4">
-            <div className="flex items-center justify-between">
+            {/* Desktop Layout */}
+            <div className="hidden sm:flex items-center justify-between">
               <div className="flex items-center space-x-3">
                 <div className="bg-white/20 backdrop-blur-sm p-2.5 rounded-lg">
                   <FiFileText className="w-6 h-6 text-white" />
@@ -167,11 +245,32 @@ const DisbursementManagement = () => {
                 <span className="text-white text-sm font-medium">รีเฟรช</span>
               </button>
             </div>
+
+            {/* Mobile Layout */}
+            <div className="sm:hidden">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 rounded-lg flex-shrink-0">
+                    <FiFileText className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold text-white truncate">จัดการคำขอเบิกวัสดุ</h1>
+                    <p className="text-blue-100 text-xs truncate">อนุมัติและจัดการคำขอเบิกวัสดุสิ้นเปลือง</p>
+                  </div>
+                </div>
+                <button
+                  onClick={fetchDisbursements}
+                  className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-2 rounded-lg transition-all flex-shrink-0 ml-2"
+                >
+                  <FiRefreshCw className={`w-4 h-4 text-white ${loading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Stats Cards - ทำให้กระชับและเรียงแนวนอน */}
-        <div className="grid grid-cols-4 gap-3 mb-4">
+        {/* Stats Cards - Desktop */}
+        <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           <div className="bg-white rounded-lg shadow border border-gray-200 p-3 hover:shadow-md transition-all">
             <div className="flex items-center justify-between">
               <div>
@@ -216,6 +315,59 @@ const DisbursementManagement = () => {
               </div>
               <div className="bg-red-100 w-10 h-10 rounded-lg flex items-center justify-center">
                 <FiXCircle className="w-5 h-5 text-red-600" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Stats Cards - Mobile (Horizontal Scroll) */}
+        <div className="sm:hidden mb-4 overflow-x-auto">
+          <div className="flex gap-2 pb-2">
+            <div className="bg-white rounded-lg shadow border border-gray-200 p-3 min-w-[160px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">ทั้งหมด</p>
+                  <p className="text-xl font-bold text-gray-900">{stats.total}</p>
+                </div>
+                <div className="bg-gray-100 w-8 h-8 rounded-lg flex items-center justify-center">
+                  <FiBox className="w-4 h-4 text-gray-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg shadow border border-yellow-200 p-3 min-w-[160px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">รออนุมัติ</p>
+                  <p className="text-xl font-bold text-yellow-600">{stats.pending}</p>
+                </div>
+                <div className="bg-yellow-100 w-8 h-8 rounded-lg flex items-center justify-center">
+                  <FiClock className="w-4 h-4 text-yellow-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg shadow border border-green-200 p-3 min-w-[160px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">อนุมัติแล้ว</p>
+                  <p className="text-xl font-bold text-green-600">{stats.approved}</p>
+                </div>
+                <div className="bg-green-100 w-8 h-8 rounded-lg flex items-center justify-center">
+                  <FiCheckCircle className="w-4 h-4 text-green-600" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg shadow border border-red-200 p-3 min-w-[160px] flex-shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">ปฏิเสธ</p>
+                  <p className="text-xl font-bold text-red-600">{stats.cancelled}</p>
+                </div>
+                <div className="bg-red-100 w-8 h-8 rounded-lg flex items-center justify-center">
+                  <FiXCircle className="w-4 h-4 text-red-600" />
+                </div>
               </div>
             </div>
           </div>
@@ -304,7 +456,7 @@ const DisbursementManagement = () => {
                           {item.profile_image ? (
                             <div className="flex-shrink-0 w-8 h-8 rounded-lg overflow-hidden border border-gray-200">
                               <img 
-                                src={`http://localhost:5000${item.profile_image}`} 
+                                src={item.profile_image}
                                 alt={`${item.first_name} ${item.last_name}`}
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
@@ -333,7 +485,7 @@ const DisbursementManagement = () => {
                           {item.image_path ? (
                             <div className="w-8 h-8 rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
                               <img 
-                                src={`http://localhost:5000${item.image_path}`} 
+                                src={item.image_path} 
                                 alt={item.equipment_name}
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
@@ -356,7 +508,7 @@ const DisbursementManagement = () => {
                       {/* จำนวน */}
                       <td className="px-4 py-3 text-center">
                         <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 text-sm font-semibold">
-                          {item.quantity_requested || item.quantity_borrowed}
+                          {item.quantity_requested || item.quantity_borrowed} {item.unit || 'ชิ้น'}
                         </span>
                       </td>
 
@@ -441,8 +593,8 @@ const DisbursementManagement = () => {
       </div>
 
       {showApproveModal && selectedDisbursement && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4">
+          <div className="bg-white rounded-xl sm:rounded-xl shadow-xl w-full max-w-full sm:max-w-md">
             <div className="bg-gradient-to-r from-green-500 to-emerald-500 px-5 py-4 rounded-t-xl">
               <h3 className="text-lg font-bold text-white flex items-center">
                 <FiCheckCircle className="w-5 h-5 mr-2" />
@@ -455,10 +607,31 @@ const DisbursementManagement = () => {
                   <span className="font-semibold text-gray-900">อุปกรณ์:</span> {selectedDisbursement.equipment_name}
                 </p>
                 <p className="text-sm text-gray-700">
-                  <span className="font-semibold text-gray-900">จำนวน:</span> {selectedDisbursement.quantity_requested || selectedDisbursement.quantity_borrowed} ชิ้น
+                  <span className="font-semibold text-gray-900">จำนวนที่ขอ:</span> {selectedDisbursement.quantity_requested || selectedDisbursement.quantity_borrowed} {selectedDisbursement.unit || 'ชิ้น'}
                 </p>
                 <p className="text-sm text-gray-700">
                   <span className="font-semibold text-gray-900">ผู้ขอ:</span> {selectedDisbursement.first_name} {selectedDisbursement.last_name}
+                </p>
+              </div>
+
+              <div className="mb-4">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                  จำนวนที่จะจ่ายออก <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={selectedDisbursement.quantity_requested}
+                  value={quantityDisbursed}
+                  onChange={(e) => setQuantityDisbursed(parseInt(e.target.value) || '')}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                  placeholder={`ระบุจำนวน (สูงสุด ${selectedDisbursement.quantity_requested} ชิ้น)`}
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  {quantityDisbursed ? 
+                    `จะจ่าย ${quantityDisbursed} ชิ้น จากที่ขอ ${selectedDisbursement.quantity_requested} ชิ้น` :
+                    `ถ้าไม่ระบุ จะจ่ายเต็มจำนวน ${selectedDisbursement.quantity_requested} ชิ้น`
+                  }
                 </p>
               </div>
 
@@ -481,6 +654,7 @@ const DisbursementManagement = () => {
                     setShowApproveModal(false);
                     setSelectedDisbursement(null);
                     setNotes('');
+                    setQuantityDisbursed('');
                   }}
                   disabled={loading}
                   className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 font-medium transition-all disabled:opacity-50 text-sm"
@@ -511,8 +685,8 @@ const DisbursementManagement = () => {
       )}
 
       {showRejectModal && selectedDisbursement && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4">
+          <div className="bg-white rounded-xl sm:rounded-xl shadow-xl w-full max-w-full sm:max-w-md">
             <div className="bg-gradient-to-r from-red-500 to-rose-500 px-5 py-4 rounded-t-xl">
               <h3 className="text-lg font-bold text-white flex items-center">
                 <FiAlertTriangle className="w-5 h-5 mr-2" />
@@ -626,7 +800,7 @@ const DisbursementManagement = () => {
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">จำนวน</p>
-                    <p className="font-medium text-gray-900 text-sm">{selectedDisbursement.quantity_requested || selectedDisbursement.quantity_borrowed} ชิ้น</p>
+                    <p className="font-medium text-gray-900 text-sm">{selectedDisbursement.quantity_requested || selectedDisbursement.quantity_borrowed} {selectedDisbursement.unit || 'ชิ้น'}</p>
                   </div>
                   {selectedDisbursement.purpose && (
                     <div className="col-span-2">

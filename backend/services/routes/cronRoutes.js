@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticate } = require('../../middleware/authMiddleware');
 const { runManualCheck, checkDueSoonBorrowings, checkOverdueBorrowings } = require('../../jobs/reminderCronJob');
 const { runManualPenaltyCheck } = require('../../jobs/partialReturnPenaltyCron');
+const { processPenaltyRefunds } = require('../../jobs/penaltyRefundCron');
 
 /**
  * รัน manual check สำหรับการแจ้งเตือน (Admin only)
@@ -175,9 +176,24 @@ router.get('/status', authenticate, async (req, res) => {
       data: {
         reminderCronJob: {
           status: 'active',
-          schedule: '*/15 * * * *', // ทุก 15 นาที
+          schedule: '*/15 * * * *',
           description: 'ตรวจสอบและแจ้งเตือนรายการยืมที่ใกล้ครบกำหนดและเกินกำหนด (อัตโนมัติ)',
           nextRun: 'ทุก 15 นาที'
+        },
+        partialReturnPenaltyCron: {
+          status: 'active',
+          schedule: '30 0 * * *',
+          description: 'หักเครดิตสำหรับการคืนไม่ครบจำนวน (อัตโนมัติ)',
+          nextRun: 'ทุกวัน 00:30 น.'
+        },
+        penaltyRefundCron: {
+          status: 'active',
+          schedule: '0 1 * * *',
+          description: 'คืนเครดิต 5 เครดิตทุกๆ 7 วัน จนกว่าผู้ใช้จะมีเครดิต 100 (อัตโนมัติ)',
+          nextRun: 'ทุกวัน 01:00 น.',
+          refundAmount: 5,
+          refundInterval: '7 วัน',
+          targetCredit: 100
         }
       }
     });

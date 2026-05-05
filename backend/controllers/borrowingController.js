@@ -149,6 +149,10 @@ const createBorrowRequestOld = async (req, res) => {
     const inventoryEmitter = require('../utils/inventoryEventEmitter');
     inventoryEmitter.notifyInventoryChange('borrow-created', { transactionIds });
 
+    // แจ้ง borrowing list ให้อัพเดต (Real-time update)
+    const borrowingEmitter = require('../utils/borrowingEventEmitter');
+    borrowingEmitter.notifyBorrowingChange('borrow-created', { transactionIds });
+
     // ส่งการแจ้งเตือนแบบ async ไม่ต้องรอ (ใช้ setImmediate เพื่อไม่บล็อค response)
     if (transactionIds.length > 0) {
       setImmediate(async () => {
@@ -285,6 +289,9 @@ const getAllBorrowings = async (req, res) => {
         u.last_name,
         u.email,
         u.profile_image,
+        s.student_code,
+        f.faculty_name,
+        m.major_name,
         e.equipment_name,
         e.model,
         e.image_path,
@@ -307,6 +314,9 @@ const getAllBorrowings = async (req, res) => {
         END as display_status
       FROM borrowing_transactions bt
       LEFT JOIN members u ON bt.member_id = u.member_id
+      LEFT JOIN students s ON u.member_id = s.member_id
+      LEFT JOIN faculties f ON s.faculty_id = f.faculty_id
+      LEFT JOIN majors m ON s.major_id = m.major_id
       LEFT JOIN equipments e ON bt.equipment_id = e.equipment_id
       LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN admins approver ON bt.approved_by_admin = approver.admin_id
@@ -551,14 +561,15 @@ const approveBorrowingOld = async (req, res, existingConnection = null) => {
       [userId, -totalCreditNeeded, id, `ยืม: ${description}`, newBalance, adminId]
     );
 
-    // แจ้งเตือนผู้ใช้เกี่ยวกับการหักเครดิต
-    await notifyCreditChange(userId, {
+    // เก็บข้อมูลสำหรับแจ้งเตือนหลัง commit
+    const creditNotificationData = {
+      userId,
       amount: -totalCreditNeeded,
       description: `หักเครดิตจากการยืม: ${description}`,
       balance_after: newBalance
-    });
+    };
 
-    // อนุมัติทุก transaction ใน batch
+    // อนุมัติทั้ง transaction ใน batch
     for (const b of borrowingsToApprove) {
       // คำนวณเครดิตที่หักสำหรับ transaction นี้
       const [equipInfo] = await connection.query(
@@ -567,12 +578,25 @@ const approveBorrowingOld = async (req, res, existingConnection = null) => {
       );
       const creditDeducted = parseFloat(equipInfo[0].credit) * b.quantity_borrowed;
 
+      // ดึง penalty_type และ penalty_unit จาก system settings ณ เวลานี้
+      const [penaltyTypeResult] = await connection.query(
+        'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+        ['penalty_type']
+      );
+      const [penaltyUnitResult] = await connection.query(
+        'SELECT setting_value FROM system_settings WHERE setting_key = ?',
+        ['reminder_unit']
+      );
+      
+      const penaltyType = penaltyTypeResult?.[0]?.setting_value || 'hour';
+      const penaltyUnit = penaltyUnitResult?.[0]?.setting_value || 'day';
+
       await connection.query(
         `UPDATE borrowing_transactions 
         SET status = 'Approved', approved_by_admin = ?, approval_date = NOW(), notes = ?, 
-            credit_deducted = ?, updated_at = NOW()
+            credit_deducted = ?, penalty_type = ?, penalty_unit = ?, updated_at = NOW()
         WHERE transaction_id = ?`,
-        [adminId, notes || '', creditDeducted, b.transaction_id]
+        [adminId, notes || '', creditDeducted, penaltyType, penaltyUnit, b.transaction_id]
       );
 
       // ลดจำนวนอุปกรณ์ (FOR UPDATE ป้องกัน race condition)
@@ -623,6 +647,12 @@ const approveBorrowingOld = async (req, res, existingConnection = null) => {
     const inventoryEmitter = require('../utils/inventoryEventEmitter');
     inventoryEmitter.notifyInventoryChange('borrow-approved', { borrowingsToApprove: borrowingsToApprove.map(b => b.transaction_id) });
 
+    // แจ้ง borrowing list ให้อัพเดต (Real-time update)
+    const borrowingEmitter = require('../utils/borrowingEventEmitter');
+    borrowingEmitter.notifyBorrowingChange('borrow-approved', { 
+      transactionIds: borrowingsToApprove.map(b => b.transaction_id) 
+    });
+
     // แจ้งเตือนผู้ยืมทุกรายการ - รวมเป็นการแจ้งเตือนเดียว
     const equipmentIds = borrowingsToApprove.map(b => b.equipment_id);
     const [equipmentData] = await connection.query(
@@ -650,7 +680,7 @@ const approveBorrowingOld = async (req, res, existingConnection = null) => {
         .join(', ');
       
       const result = await createNotification(userId, {
-        type: 'borrow_approved',
+        type: 'approval',
         title: 'อนุมัติคำขอยืม',
         message: `คำขอยืม ${borrowingsToApprove.length} รายการได้รับการอนุมัติแล้ว: ${equipmentNames}`,
         priority: 'high',
@@ -661,7 +691,7 @@ const approveBorrowingOld = async (req, res, existingConnection = null) => {
       if (result.success) {
         sendNotificationToUser(userId, {
           notification_id: result.notification_id,
-          type: 'borrow_approved',
+          type: 'approval',
           title: 'อนุมัติคำขอยืม',
           message: `คำขอยืม ${borrowingsToApprove.length} รายการได้รับการอนุมัติแล้ว: ${equipmentNames}`,
           priority: 'high',
@@ -808,11 +838,44 @@ const cancelBorrowing = async (req, res) => {
   }
 };
 
+/**
+ * SSE endpoint สำหรับ real-time borrowing updates
+ */
+const streamBorrowingUpdates = async (req, res) => {
+  const borrowingEmitter = require('../utils/borrowingEventEmitter');
+  
+  // Setup SSE
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
+  
+  // Add client to emitter
+  borrowingEmitter.addClient(res);
+  
+  // Send initial connection success
+  res.write(`data: ${JSON.stringify({ type: 'connected', timestamp: new Date() })}\n\n`);
+  
+  // Handle borrowing changes
+  const handleBorrowingChange = (data) => {
+    // Event already broadcasted by emitter
+  };
+  
+  borrowingEmitter.on('borrowing-changed', handleBorrowingChange);
+  
+  // Handle client disconnect
+  req.on('close', () => {
+    borrowingEmitter.removeClient(res);
+    borrowingEmitter.off('borrowing-changed', handleBorrowingChange);
+  });
+};
+
 module.exports = {
   createBorrowRequest,
   getUserBorrowings,
   getAllBorrowings,
   approveBorrowing,
   rejectBorrowing,
-  cancelBorrowing
+  cancelBorrowing,
+  streamBorrowingUpdates
 };

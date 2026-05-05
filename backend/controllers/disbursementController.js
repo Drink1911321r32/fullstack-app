@@ -101,6 +101,12 @@ const createDisbursementRequest = async (req, res) => {
 
     await connection.commit();
 
+    // แจ้ง disbursement list ให้อัพเดต (Real-time update)
+    const disbursementEmitter = require('../utils/disbursementEventEmitter');
+    disbursementEmitter.notifyDisbursementChange('disbursement-created', { 
+      transactionIds: createdTransactions.map(t => t.transaction_id) 
+    });
+
     // ส่ง notification ถึง admin สำหรับแต่ละรายการ
     try {
       const [userInfo] = await pool.query(
@@ -200,6 +206,9 @@ const getAllDisbursements = async (req, res) => {
         m.last_name,
         m.email,
         m.profile_image,
+        s.student_code,
+        f.faculty_name,
+        mj.major_name,
         e.equipment_name,
         e.model,
         e.image_path,
@@ -208,6 +217,9 @@ const getAllDisbursements = async (req, res) => {
         a.last_name as approver_last_name
       FROM disbursement_transactions dt
       LEFT JOIN members m ON dt.member_id = m.member_id
+      LEFT JOIN students s ON m.member_id = s.member_id
+      LEFT JOIN faculties f ON s.faculty_id = f.faculty_id
+      LEFT JOIN majors mj ON s.major_id = mj.major_id
       LEFT JOIN equipments e ON dt.equipment_id = e.equipment_id
       LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN admins a ON dt.approved_by_admin = a.admin_id
@@ -247,8 +259,8 @@ const approveDisbursement = async (req, res) => {
   
   try {
     const { id } = req.params;
-    const adminId = req.user.member_id;
-    const { notes } = req.body;
+    const adminId = req.user.admin_id;
+    const { notes, quantity_disbursed } = req.body;
 
     await connection.beginTransaction();
 
@@ -274,6 +286,26 @@ const approveDisbursement = async (req, res) => {
       });
     }
 
+    // ใช้จำนวนที่ Admin ระบุ หรือ quantity_requested ถ้าไม่ได้ระบุ
+    const actualQuantity = quantity_disbursed || disbursement[0].quantity_requested;
+
+    // ตรวจสอบว่าจำนวนที่จะจ่ายไม่เกินที่ขอมา
+    if (actualQuantity > disbursement[0].quantity_requested) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `ไม่สามารถจ่ายเกินจำนวนที่ขอได้ (ขอ ${disbursement[0].quantity_requested} ชิ้น)`
+      });
+    }
+
+    if (actualQuantity <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'จำนวนที่จ่ายต้องมากกว่า 0'
+      });
+    }
+
     // ตรวจสอบจำนวนอุปกรณ์
     // 🔒 Lock equipment row to prevent over-disbursement
     const [equipment] = await connection.query(
@@ -281,12 +313,11 @@ const approveDisbursement = async (req, res) => {
       [disbursement[0].equipment_id]
     );
 
-    if (equipment[0].quantity < disbursement[0].quantity_requested) {
+    if (equipment[0].quantity < actualQuantity) {
       await connection.rollback();
-      connection.release();
       return res.status(400).json({
         success: false,
-        message: 'อุปกรณ์มีจำนวนไม่เพียงพอ'
+        message: `อุปกรณ์มีจำนวนไม่เพียงพอ (มีอยู่ ${equipment[0].quantity} ชิ้น)`
       });
     }
 
@@ -300,16 +331,29 @@ const approveDisbursement = async (req, res) => {
           notes = ?, 
           updated_at = NOW()
       WHERE transaction_id = ?`,
-      [disbursement[0].quantity_requested, adminId, notes || '', id]
+      [actualQuantity, adminId, notes || '', id]
     );
 
     // ลด quantity ใน equipments table
+    console.log(`🔄 ลดสต๊อกอุปกรณ์ ID: ${disbursement[0].equipment_id}, จำนวน: ${actualQuantity}`);
+    
     await connection.query(
       'UPDATE equipments SET quantity = quantity - ? WHERE equipment_id = ?',
-      [disbursement[0].quantity_requested, disbursement[0].equipment_id]
+      [actualQuantity, disbursement[0].equipment_id]
     );
 
+    // ตรวจสอบสต๊อกหลังตัด
+    const [updatedEquipment] = await connection.query(
+      'SELECT equipment_name, quantity FROM equipments WHERE equipment_id = ?',
+      [disbursement[0].equipment_id]
+    );
+    console.log(`✅ สต๊อกหลังตัด: ${updatedEquipment[0].equipment_name} = ${updatedEquipment[0].quantity} ชิ้น`);
+
     await connection.commit();
+
+    // แจ้ง disbursement list ให้อัพเดต (Real-time update)
+    const disbursementEmitter = require('../utils/disbursementEventEmitter');
+    disbursementEmitter.notifyDisbursementChange('disbursement-approved', { transactionId: id });
 
     // ส่ง notification ถึง user
     try {
@@ -380,6 +424,10 @@ const rejectDisbursement = async (req, res) => {
       WHERE transaction_id = ?`,
       [reason, id]
     );
+
+    // แจ้ง disbursement list ให้อัพเดต (Real-time update)
+    const disbursementEmitter = require('../utils/disbursementEventEmitter');
+    disbursementEmitter.notifyDisbursementChange('disbursement-rejected', { transactionId: id });
 
     // ส่ง notification ถึง user
     try {
@@ -455,11 +503,44 @@ const cancelDisbursement = async (req, res) => {
   }
 };
 
+/**
+ * SSE endpoint สำหรับ real-time disbursement updates
+ */
+const streamDisbursementUpdates = async (req, res) => {
+  const disbursementEmitter = require('../utils/disbursementEventEmitter');
+  
+  // Setup SSE
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
+  
+  // Add client to emitter
+  disbursementEmitter.addClient(res);
+  
+  // Send initial connection success
+  res.write(`data: ${JSON.stringify({ type: 'connected', timestamp: new Date() })}\n\n`);
+  
+  // Handle disbursement changes
+  const handleDisbursementChange = (data) => {
+    // Event already broadcasted by emitter
+  };
+  
+  disbursementEmitter.on('disbursement-changed', handleDisbursementChange);
+  
+  // Handle client disconnect
+  req.on('close', () => {
+    disbursementEmitter.removeClient(res);
+    disbursementEmitter.off('disbursement-changed', handleDisbursementChange);
+  });
+};
+
 module.exports = {
   createDisbursementRequest,
   getUserDisbursements,
   getAllDisbursements,
   approveDisbursement,
   rejectDisbursement,
-  cancelDisbursement
+  cancelDisbursement,
+  streamDisbursementUpdates
 };

@@ -113,8 +113,8 @@ const createBorrowRequestByItems = async (req, res) => {
         await connection.query(
           `INSERT INTO borrowing_transaction_items 
            (transaction_id, item_id, status, borrowed_date, created_at, updated_at)
-           VALUES (?, ?, ?, ?, NOW(), NOW())`,
-          [transactionId, itemId, 'Borrowed', borrow_date]
+           VALUES (?, ?, ?, NOW(), NOW(), NOW())`,
+          [transactionId, itemId, 'Borrowed']
         );
       }
       
@@ -167,6 +167,10 @@ const createBorrowRequestByItems = async (req, res) => {
     // ✅ Invalidate dashboard cache
     invalidateDashboardCache();
 
+    // แจ้ง borrowing list ให้อัพเดต (Real-time update)
+    const borrowingEmitter = require('../utils/borrowingEventEmitter');
+    borrowingEmitter.notifyBorrowingChange('borrow-created', { transactionIds, batchId });
+
     if (errors.length > 0) {
       return res.status(207).json({
         success: true,
@@ -209,6 +213,7 @@ const approveBorrowRequestByItems = async (req, res) => {
     const adminId = req.user.admin_id;
     const { notes } = req.body;
 
+    // console.log(`🔄 เริ่มอนุมัติ transaction_id: ${transactionId} โดย admin_id: ${adminId}`);
     await connection.beginTransaction();
 
     // ตรวจสอบ transaction
@@ -285,6 +290,7 @@ const approveBorrowRequestByItems = async (req, res) => {
     );
 
     // หักเครดิต
+    // console.log(`💳 กำลังหักเครดิต: ${creditNeeded} จาก member_id: ${transaction.member_id}`);
     await connection.query(
       'UPDATE members SET credit = credit - ? WHERE member_id = ?',
       [creditNeeded, transaction.member_id]
@@ -295,6 +301,7 @@ const approveBorrowRequestByItems = async (req, res) => {
       'SELECT credit FROM members WHERE member_id = ?',
       [transaction.member_id]
     );
+    // console.log(`✅ หักเครดิตสำเร็จ เหลือ: ${userAfterDeduct[0].credit} เครดิต`);
 
     // บันทึกประวัติการหักเครดิต
     await connection.query(
@@ -310,13 +317,6 @@ const approveBorrowRequestByItems = async (req, res) => {
         req.user?.admin_id || null
       ]
     );
-
-    // แจ้งเยือนผู้ใช้เกี่ยวกับการหักเครดิต
-    await notifyCreditChange(transaction.member_id, {
-      amount: -creditNeeded,
-      description: `หักเครดิตจากการยืม ${transaction.quantity_borrowed} รายการ`,
-      balance_after: userAfterDeduct[0].credit
-    });
 
     // อัพเดทสถานะ items เป็น Borrowed
     const itemIds = borrowedItems.map(i => i.item_id);
@@ -341,8 +341,73 @@ const approveBorrowRequestByItems = async (req, res) => {
     // ดึง equipment_id ที่ไม่ซ้ำกันสำหรับ update quantity
     const uniqueEquipmentIds = [...new Set(borrowedItems.map(item => item.equipment_id))];
 
+    // เก็บข้อมูลสำหรับ notification
+    const creditNotificationData = {
+      userId: transaction.member_id,
+      amount: -creditNeeded,
+      description: `หักเครดิตจากการยืม ${transaction.quantity_borrowed} รายการ`,
+      balance_after: userAfterDeduct[0].credit
+    };
+
+    // เตรียมข้อมูล notification สำหรับการอนุมัติ
+    const scheduledDate = transaction.scheduled_date;
+    const scheduledTime = transaction.scheduled_time;
+    const equipmentNames = borrowedItems.length > 0 ? [] : [];
+    
+    // ดึงชื่ออุปกรณ์ทั้งหมด
+    const [equipmentDetails] = await connection.query(
+      `SELECT DISTINCT e.equipment_name 
+       FROM equipment_items ei
+       JOIN equipments e ON ei.equipment_id = e.equipment_id
+       WHERE ei.item_id IN (${borrowedItems.map(() => '?').join(',')})`,
+      borrowedItems.map(item => item.item_id)
+    );
+    
+    const equipmentList = equipmentDetails.map(e => e.equipment_name).join(', ');
+    
+    // จัดรูปแบบวันที่และเวลา
+    const thaiDate = new Date(scheduledDate).toLocaleDateString('th-TH', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+    
+    const borrowApprovalData = {
+      user_id: transaction.member_id,
+      transaction_id: transactionId,
+      equipment_name: equipmentList,
+      scheduled_date: thaiDate,
+      scheduled_time: scheduledTime
+    };
+
     await connection.commit();
     connection.release();
+
+    // แจ้ง borrowing list ให้อัพเดต (Real-time update)
+    const borrowingEmitter = require('../utils/borrowingEventEmitter');
+    borrowingEmitter.notifyBorrowingChange('borrow-approved', { transactionId });
+
+    // แจ้งเตือนผู้ใช้เกี่ยวกับการอนุมัติ (หลัง commit แบบ async)
+    setImmediate(async () => {
+      try {
+        await notifyBorrowApproved(borrowApprovalData);
+      } catch (notifyError) {
+        console.error('Warning: Could not send approval notification:', notifyError);
+      }
+    });
+
+    // แจ้งเตือนผู้ใช้เกี่ยวกับการหักเครดิต (หลัง commit แบบ async)
+    setImmediate(async () => {
+      try {
+        await notifyCreditChange(creditNotificationData.userId, {
+          amount: creditNotificationData.amount,
+          description: creditNotificationData.description,
+          balance_after: creditNotificationData.balance_after
+        });
+      } catch (notifyError) {
+        console.error('Warning: Could not send credit notification:', notifyError);
+      }
+    });
 
     // อัพเดทจำนวนอุปกรณ์หลัง commit (ไม่ blocking)
     setImmediate(async () => {
@@ -355,10 +420,16 @@ const approveBorrowRequestByItems = async (req, res) => {
       }
     });
 
-    // ส่ง response ทันที
+    // ส่ง response ทันที พร้อมข้อมูลเครดิต
+    // console.log(`📤 ส่ง response: หักเครดิต ${creditNeeded}, เหลือ ${userAfterDeduct[0].credit}`);
     res.status(200).json({
       success: true,
-      message: 'อนุมัติคำขอยืมสำเร็จ'
+      message: 'อนุมัติคำขอยืมสำเร็จ',
+      data: {
+        creditDeducted: creditNeeded,
+        remainingCredit: userAfterDeduct[0].credit,
+        transactionId: transactionId
+      }
     });
 
     // ส่ง notification แบบ async (ไม่ blocking)
@@ -384,11 +455,13 @@ const approveBorrowRequestByItems = async (req, res) => {
   } catch (error) {
     await connection.rollback();
     connection.release();
-    console.error('Error approving borrow request:', error);
+    console.error('❌ Error approving borrow request:', error);
+    console.error('❌ Error stack:', error.stack);
     return res.status(500).json({
       success: false,
       message: 'เกิดข้อผิดพลาดในการอนุมัติคำขอยืม',
-      error: error.message
+      error: error.message,
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
 };
@@ -441,6 +514,10 @@ const rejectBorrowRequestByItems = async (req, res) => {
     );
 
     await connection.commit();
+
+    // แจ้ง borrowing list ให้อัพเดต (Real-time update)
+    const borrowingEmitter = require('../utils/borrowingEventEmitter');
+    borrowingEmitter.notifyBorrowingChange('borrow-rejected', { transactionId });
 
     // ส่ง notification
     try {

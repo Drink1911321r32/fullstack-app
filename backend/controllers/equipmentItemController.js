@@ -51,9 +51,17 @@ exports.getAllItems = async (req, res) => {
     
     const [items] = await pool.query(query);
     
+    // แก้ไข image_path ให้มี /uploads/ นำหน้าเสมอ (fix สำหรับ production)
+    const fixedItems = items.map(item => {
+      if (item.image_path && !item.image_path.startsWith('/uploads/')) {
+        item.image_path = '/uploads/equipment/' + item.image_path.replace(/^\/+|equipment\/+/g, '');
+      }
+      return item;
+    });
+    
     return res.status(200).json({
       success: true,
-      data: items
+      data: fixedItems
     });
   } catch (error) {
     console.error('Error fetching all equipment items:', error);
@@ -543,10 +551,27 @@ exports.getItemHistory = async (req, res) => {
           ELSE NULL
         END as action_type,
         COALESCE(bti.returned_date, bt.approval_date, bt.borrow_date) as action_date,
-        DATEDIFF(
-          bt.expected_return_date, 
-          bt.borrow_date
-        ) as days_borrowed
+        CASE 
+          WHEN bti.returned_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(DAY, bt.borrow_date, bti.returned_date)
+          WHEN bti.status = 'Borrowed' AND bt.expected_return_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(DAY, bt.borrow_date, bt.expected_return_date)
+          ELSE 0
+        END as days_borrowed,
+        CASE 
+          WHEN bti.returned_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(HOUR, bt.borrow_date, bti.returned_date)
+          WHEN bti.status = 'Borrowed' AND bt.expected_return_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(HOUR, bt.borrow_date, bt.expected_return_date)
+          ELSE 0
+        END as hours_borrowed,
+        CASE 
+          WHEN bti.returned_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(MINUTE, bt.borrow_date, bti.returned_date)
+          WHEN bti.status = 'Borrowed' AND bt.expected_return_date IS NOT NULL THEN 
+            TIMESTAMPDIFF(MINUTE, bt.borrow_date, bt.expected_return_date)
+          ELSE 0
+        END as minutes_borrowed
       FROM borrowing_transaction_items bti
       JOIN borrowing_transactions bt ON bti.transaction_id = bt.transaction_id
       LEFT JOIN members m ON bt.member_id = m.member_id

@@ -86,8 +86,10 @@ const UserProfile = () => {
         newErrors.current_password = 'กรุณากรอกรหัสผ่านปัจจุบัน';
       }
       
-      if (formData.new_password.length < 6) {
-        newErrors.new_password = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
+      if (formData.new_password.length < 8) {
+        newErrors.new_password = 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร';
+      } else if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(formData.new_password)) {
+        newErrors.new_password = 'รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น';
       }
       
       if (formData.new_password !== formData.confirm_password) {
@@ -234,17 +236,17 @@ const UserProfile = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-indigo-50 p-4">
-      <div className="max-w-4xl mx-auto space-y-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-indigo-50 p-3 xs:p-4 sm:p-5 md:p-6">
+      <div className="max-w-4xl mx-auto space-y-3 xs:space-y-4">
         {/* Header Section - Compact */}
-        <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-2xl shadow-lg p-5 text-white">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
+        <div className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 rounded-lg xs:rounded-xl sm:rounded-2xl shadow-lg p-4 xs:p-5 text-white">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-4 flex-1">
               <div className="relative group">
                 <div className="w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-lg border-2 border-white/30 overflow-hidden">
                   {userData?.profile_image ? (
                     <img 
-                      src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}${userData.profile_image}`}
+                      src={userData.profile_image}
                       alt="Profile" 
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -294,10 +296,10 @@ const UserProfile = () => {
                 />
               </div>
               <div>
-                <h1 className="text-2xl font-bold mb-1">
+                <h1 className="responsive-text-xl sm:text-2xl font-bold mb-1">
                   {userData?.first_name} {userData?.last_name}
                 </h1>
-                <div className="flex flex-wrap items-center gap-2 text-indigo-100 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-indigo-100 responsive-text-sm">
                   <span className="flex items-center gap-1 bg-white/20 backdrop-blur-sm px-2 py-1 rounded-lg">
                     <FiMail className="w-3 h-3" />
                     {userData?.email}
@@ -312,7 +314,7 @@ const UserProfile = () => {
             <button
               type="button"
               onClick={() => setIsEditing(!isEditing)}
-              className={`px-4 py-2 rounded-xl font-semibold shadow-md transition-all duration-200 flex items-center gap-2 text-sm ${
+              className={`px-4 py-2 rounded-xl font-semibold shadow-md transition-all duration-200 flex items-center gap-2 text-sm whitespace-nowrap ${
                 isEditing 
                   ? 'bg-white/20 backdrop-blur-sm hover:bg-white/30' 
                   : 'bg-white text-indigo-600 hover:shadow-lg'
@@ -333,31 +335,31 @@ const UserProfile = () => {
         </div>
 
         {/* Stats Cards - Compact */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          <div className={`rounded-xl shadow-md p-4 text-white ${
+        <div className="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2 xs:gap-3">
+          <div className={`rounded-lg xs:rounded-xl sm:rounded-2xl shadow-md p-3 xs:p-4 sm:p-5 text-white ${
             (userData?.credit || 0) < 0 
               ? 'bg-gradient-to-br from-red-500 to-red-600' 
               : 'bg-gradient-to-br from-green-500 to-green-600'
           }`}>
-            <div className="flex items-center justify-between mb-2">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                <FiCreditCard className="w-5 h-5" />
+            <div className="flex items-center justify-between mb-1 xs:mb-2">
+              <div className="p-1.5 xs:p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <FiCreditCard className="w-4 h-4 xs:w-5 xs:h-5" />
               </div>
             </div>
-            <p className={`text-xs font-semibold ${
+            <p className={`responsive-text-xs font-semibold ${
               (userData?.credit || 0) < 0 ? 'text-red-100' : 'text-green-100'
             }`}>เครดิตคงเหลือ</p>
-            <p className="text-2xl font-bold mt-1">{userData?.credit || 0}</p>
+            <p className="text-xl sm:text-2xl font-bold mt-1">{userData?.credit || 0}</p>
           </div>
 
-          <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-md p-4 text-white">
-            <div className="flex items-center justify-between mb-2">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                <FiCalendar className="w-5 h-5" />
+          <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-md p-3 sm:p-4 text-white">
+            <div className="flex items-center justify-between mb-1 sm:mb-2">
+              <div className="p-1.5 sm:p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <FiCalendar className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
             <p className="text-xs font-semibold text-blue-100">สมาชิกเมื่อ</p>
-            <p className="text-sm font-bold mt-1">
+            <p className="text-xs sm:text-sm font-bold mt-1">
               {userData?.created_at ? new Date(userData.created_at).toLocaleDateString('th-TH', { 
                 day: 'numeric',
                 month: 'short',
@@ -366,37 +368,37 @@ const UserProfile = () => {
             </p>
           </div>
 
-          <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-md p-4 text-white">
-            <div className="flex items-center justify-between mb-2">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                <FiAward className="w-5 h-5" />
+          <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-md p-3 sm:p-4 text-white">
+            <div className="flex items-center justify-between mb-1 sm:mb-2">
+              <div className="p-1.5 sm:p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <FiAward className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
             <p className="text-xs font-semibold text-purple-100">สถานะบัญชี</p>
-            <p className="text-lg font-bold mt-1">ใช้งานปกติ</p>
+            <p className="text-sm sm:text-lg font-bold mt-1">ใช้งานปกติ</p>
           </div>
         </div>        {/* Main Content - Compact */}
-        <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
-          <div className="p-4">
+        <div className="bg-white rounded-lg xs:rounded-xl sm:rounded-2xl shadow-md overflow-hidden border border-gray-200">
+          <div className="p-3 xs:p-4 sm:p-5 md:p-6">
           {!isEditing ? (
-            // Display Mode
-            <div className="space-y-6">
-              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            /* Display Mode */
+            <div className="space-y-4 xs:space-y-5 sm:space-y-6">
+              <h2 className="responsive-text-lg font-bold text-gray-800 mb-3 xs:mb-4 flex items-center gap-2">
                 <div className="p-1.5 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg">
                   <FiUser className="text-white w-4 h-4" />
                 </div>
                 ข้อมูลส่วนตัว
               </h2>
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-xl border border-blue-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 xs:gap-4">
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-3 xs:p-4 rounded-lg xs:rounded-xl border border-blue-200">
                   <div className="flex items-center mb-2">
                     <div className="p-1.5 bg-blue-500 rounded-lg mr-2">
-                      <FiUser className="text-white w-4 h-4" />
+                      <FiUser className="text-white w-3 h-3 xs:w-4 xs:h-4" />
                     </div>
-                    <label className="text-xs font-semibold text-blue-900">ชื่อ</label>
+                    <label className="responsive-text-xs font-semibold text-blue-900">ชื่อ</label>
                   </div>
-                  <p className="text-base font-bold text-gray-900">{userData?.first_name || 'ไม่ระบุ'}</p>
+                  <p className="responsive-text-base font-bold text-gray-900">{userData?.first_name || 'ไม่ระบุ'}</p>
                 </div>
                 
                 <div className="bg-gradient-to-br from-purple-50 to-pink-50 p-4 rounded-xl border border-purple-200">

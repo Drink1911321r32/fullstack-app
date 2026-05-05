@@ -54,6 +54,22 @@ async function initializePDFLibrary() {
 const generateAdminReportPDF = async (reportData, dateRange) => {
   await initializePDFLibrary();
   try {
+    // ข้อมูลแนวโน้มการยืม - จัดกลุ่มตามระดับเวลาแล้ว (jแสดง 7-12 items)
+    const borrowingTrendData = (reportData.borrowingTrends || [])
+      .map((item) => ({
+        label: String(item.date || '').slice(5),
+        value: Number(item.borrowings) || 0
+      }));
+    const maxBorrowingValue = Math.max(1, ...borrowingTrendData.map((item) => item.value));
+    
+    // ข้อมูลแนวโน้มการเบิก - จัดกลุ่มตามระดับเวลาแล้ว
+    const disbursementTrendData = (reportData.disbursementTrends || [])
+      .map((item) => ({
+        label: String(item.date || '').slice(5),
+        value: Number(item.total || item.disbursements) || 0
+      }));
+    const maxDisbursementValue = Math.max(1, ...disbursementTrendData.map((item) => item.value));
+
     const AdminPDF = () =>
       React.createElement(
         Document,
@@ -91,20 +107,71 @@ const generateAdminReportPDF = async (reportData, dateRange) => {
             React.createElement(Text, { style: { marginBottom: 5, fontSize: 14 } }, `อัตราการใช้งานอุปกรณ์: ${reportData.overview?.equipmentUtilization || 0}%`),
             React.createElement(Text, { style: { marginBottom: 5, fontSize: 14 } }, `ระยะเวลาเฉลี่ยในการยืม: ${reportData.overview?.averageBorrowDays || 0} วัน`)
           ),
+          borrowingTrendData.length > 0 ? React.createElement(
+            View,
+            { style: { marginBottom: 20 } },
+            React.createElement(Text, { style: { fontSize: 14, fontWeight: 'bold', marginBottom: 8 } }, `แนวโน้มการยืม - ${dateRange}`),
+            borrowingTrendData.map((item, idx) =>
+              React.createElement(
+                View,
+                { key: `trend-${idx}`, style: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 } },
+                React.createElement(Text, { style: { width: 48, fontSize: 10 } }, item.label || '-'),
+                React.createElement(
+                  View,
+                  { style: { width: 230, height: 9, backgroundColor: '#e5e7eb', borderRadius: 3, marginRight: 8 } },
+                  React.createElement(View, {
+                    style: {
+                      width: Math.max(2, Math.round((item.value / maxBorrowingValue) * 230)),
+                      height: 9,
+                      backgroundColor: '#3b82f6',
+                      borderRadius: 3
+                    }
+                  })
+                ),
+                React.createElement(Text, { style: { fontSize: 10 } }, `${item.value}`)
+              )
+            )
+          ) : null,
+          // Disbursement Trends Graph
+          disbursementTrendData.length > 0 ? React.createElement(
+            View,
+            { style: { marginBottom: 20 } },
+            React.createElement(Text, { style: { fontSize: 14, fontWeight: 'bold', marginBottom: 8 } }, `แนวโน้มการเบิก - ${dateRange}`),
+            disbursementTrendData.map((item, idx) =>
+              React.createElement(
+                View,
+                { key: `disburse-${idx}`, style: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 } },
+                React.createElement(Text, { style: { width: 48, fontSize: 10 } }, item.label || '-'),
+                React.createElement(
+                  View,
+                  { style: { width: 230, height: 9, backgroundColor: '#e5e7eb', borderRadius: 3, marginRight: 8 } },
+                  React.createElement(View, {
+                    style: {
+                      width: Math.max(2, Math.round((item.value / maxDisbursementValue) * 230)),
+                      height: 9,
+                      backgroundColor: '#10b981',
+                      borderRadius: 3
+                    }
+                  })
+                ),
+                React.createElement(Text, { style: { fontSize: 10 } }, `${item.value}`)
+              )
+            )
+          ) : null,
           // Top Equipment
           reportData.topEquipment && reportData.topEquipment.length > 0 ? React.createElement(
             View,
             { style: { marginBottom: 20 } },
             React.createElement(Text, { style: { fontSize: 16, fontWeight: 'bold', marginBottom: 10 } }, 'อุปกรณ์ยอดนิยม'),
             reportData.topEquipment.slice(0, 15).map((item, idx) =>
-              React.createElement(Text, { key: idx, style: { marginBottom: 4, fontSize: 15 } }, `${idx + 1}. ${item.equipment_name} (${item.type_name || 'ไม่ระบุประเภท'}) - ${item.borrow_count} ครั้ง`)
+              React.createElement(Text, { key: idx, style: { marginBottom: 4, fontSize: 15 } }, `${idx + 1}. ${item.equipment_name || item.name || '-'} (${item.type_name || 'ไม่ระบุประเภท'}) - ${item.borrow_count || item.borrowCount || 0} ครั้ง`)
             )
           ) : null,
           // Equipment by Category
           reportData.equipmentUsage && reportData.equipmentUsage.length > 0 ? React.createElement(
             View,
             { style: { marginBottom: 20 } },
-            React.createElement(Text, { style: { fontSize: 14, fontWeight: 'bold', marginBottom: 10 } }, 'การใช้งานอุปกรณ์แยกตามประเภท'),
+            React.createElement(Text, { style: { fontSize: 16, fontWeight: 'bold', marginBottom: 8 } }, `การใช้งานอุปกรณ์แยกตามประเภท - ${dateRange}`),
             reportData.equipmentUsage.map((item, idx) =>
               React.createElement(Text, { key: idx, style: { marginBottom: 4, fontSize: 15 } }, `${item.category}: ${item.count} ครั้ง`)
             )
@@ -144,8 +211,12 @@ const generateAdminReportPDF = async (reportData, dateRange) => {
               React.createElement(
                 View,
                 { key: idx, style: { marginBottom: 8 } },
-                React.createElement(Text, { style: { fontWeight: 'bold', fontSize: 14 } }, `${idx + 1}. ${item.user_name}`),
-                React.createElement(Text, { style: { marginBottom: 2, fontSize: 15 } }, `   ยืมทั้งหมด: ${item.total_borrowings} ครั้ง | กำลังยืม: ${item.active_borrowings} | เสร็จสิ้น: ${item.completed_borrowings} | เกินกำหนด: ${item.overdue_count}`)
+                React.createElement(Text, { style: { fontWeight: 'bold', fontSize: 14 } }, `${idx + 1}. ${item.user_name || item.department || '-'}`),
+                React.createElement(Text, { style: { marginBottom: 2, fontSize: 15 } },
+                  item.department
+                    ? `   ผู้ใช้: ${item.users || 0} คน | ยืมทั้งหมด: ${item.borrowings || 0} ครั้ง`
+                    : `   ยืมทั้งหมด: ${item.total_borrowings || 0} ครั้ง | กำลังยืม: ${item.active_borrowings || 0} | เสร็จสิ้น: ${item.completed_borrowings || 0} | เกินกำหนด: ${item.overdue_count || 0}`
+                )
               )
             )
           ),

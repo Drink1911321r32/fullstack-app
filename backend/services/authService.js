@@ -74,7 +74,7 @@ const generateAuthToken = (user, role) => {
     payload.user_type = 'admin';
   }
 
-  return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '24h' });
+  return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
 };
 
 /**

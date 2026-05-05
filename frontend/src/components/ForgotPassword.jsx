@@ -48,7 +48,7 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen safe-area-top safe-area-bottom bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 flex items-center justify-center py-8 xs:py-10 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob"></div>
@@ -56,7 +56,7 @@ const ForgotPassword = () => {
         <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-pink-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-4000"></div>
       </div>
 
-      <div className="max-w-md w-full space-y-8 relative z-10">
+      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl space-y-6 xs:space-y-8 relative z-10">
         {/* Header */}
         <div>
           <Link
@@ -81,10 +81,10 @@ const ForgotPassword = () => {
               </div>
             </div>
             
-            <h2 className="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 mb-3">
+            <h2 className="text-2xl xs:text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 mb-3">
               ลืมรหัสผ่าน
             </h2>
-            <p className="text-base text-gray-600 font-medium">
+            <p className="text-sm xs:text-base text-gray-600 font-medium">
               กรอกอีเมลของคุณเพื่อรับลิงก์รีเซ็ตรหัสผ่าน
             </p>
           </div>
@@ -92,7 +92,7 @@ const ForgotPassword = () => {
 
         {/* Form */}
         {!isSubmitted ? (
-          <div className="bg-white/80 backdrop-blur-lg rounded-3xl shadow-2xl p-8 sm:p-10 border border-white/20">
+          <div className="bg-white/80 backdrop-blur-lg rounded-2xl sm:rounded-3xl shadow-2xl p-5 xs:p-6 sm:p-8 md:p-10 border border-white/20">
             <form className="space-y-6" onSubmit={handleSubmit}>
               <div>
                 <label htmlFor="email" className="block text-sm font-semibold text-gray-800 mb-2">
@@ -110,9 +110,9 @@ const ForgotPassword = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="appearance-none block w-full pl-12 pr-4 py-3.5 border-2 border-gray-200 rounded-2xl 
+                    className="mobile-touch-target appearance-none block w-full pl-12 pr-4 py-3 xs:py-3.5 border-2 border-gray-200 rounded-xl xs:rounded-2xl 
                       placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500
-                      transition-all duration-200 text-gray-900 bg-white/50 backdrop-blur-sm"
+                      transition-all duration-200 text-sm xs:text-base text-gray-900 bg-white/50 backdrop-blur-sm"
                     placeholder="your.email@example.com"
                     disabled={isLoading}
                   />
@@ -134,8 +134,8 @@ const ForgotPassword = () => {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent 
-                    text-base font-semibold rounded-2xl text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 
+                  className="mobile-touch-target group relative w-full flex justify-center items-center py-3 xs:py-3.5 sm:py-4 px-4 xs:px-6 border border-transparent 
+                    text-sm xs:text-base font-semibold rounded-xl xs:rounded-2xl text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 
                     hover:from-indigo-700 hover:via-purple-700 hover:to-pink-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/50
                     disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300
                     shadow-xl hover:shadow-2xl transform hover:-translate-y-1 active:translate-y-0"
@@ -160,7 +160,7 @@ const ForgotPassword = () => {
           </div>
         ) : (
           /* Success Message */
-          <div className="bg-white/80 backdrop-blur-lg rounded-3xl shadow-2xl p-8 sm:p-10 border border-white/20 text-center">
+          <div className="bg-white/80 backdrop-blur-lg rounded-2xl sm:rounded-3xl shadow-2xl p-5 xs:p-6 sm:p-8 md:p-10 border border-white/20 text-center">
             {/* Success animation */}
             <div className="relative inline-block mb-6">
               <div className="absolute inset-0 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full blur-2xl opacity-40 animate-pulse"></div>
@@ -183,7 +183,7 @@ const ForgotPassword = () => {
             <div className="space-y-3 mb-6">
               <button
                 onClick={() => navigate('/login')}
-                className="w-full py-3.5 px-6 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-2xl 
+                className="mobile-touch-target w-full py-3 xs:py-3.5 px-4 xs:px-6 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-sm xs:text-base rounded-xl xs:rounded-2xl 
                   hover:from-indigo-700 hover:to-purple-700 transition-all duration-200 font-semibold shadow-lg hover:shadow-xl
                   transform hover:-translate-y-0.5"
               >
@@ -199,16 +199,6 @@ const ForgotPassword = () => {
               >
                 ส่งอีเมลอีกครั้ง
               </button>
-            </div>
-            
-            <div className="bg-yellow-50/50 backdrop-blur-sm border border-yellow-100 rounded-xl p-4">
-              <div className="flex items-start space-x-2 text-sm text-gray-600">
-                <span className="text-yellow-600 font-medium">💡</span>
-                <p className="text-left">
-                  <span className="font-medium text-yellow-900">ไม่พบอีเมล?</span><br />
-                  ตรวจสอบในโฟลเดอร์ <span className="font-medium">Spam</span> หรือ <span className="font-medium">Junk Mail</span> ของคุณ
-                </p>
-              </div>
             </div>
           </div>
         )}

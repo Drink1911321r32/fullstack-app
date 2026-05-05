@@ -15,16 +15,62 @@ const Contact = () => {
     message: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
 
   const handleChange = (e) => {
+    const { name, value } = e.target;
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [name]: value
     });
+    // ลบ error เมื่อผู้ใช้แก้ไข
+    if (errors[name]) {
+      setErrors({
+        ...errors,
+        [name]: ''
+      });
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!formData.name.trim()) {
+      newErrors.name = 'กรุณากรอกชื่อ';
+    } else if (formData.name.trim().length < 2) {
+      newErrors.name = 'ชื่อต้องมีอย่างน้อย 2 ตัวอักษร';
+    }
+
+    if (!formData.email.trim()) {
+      newErrors.email = 'กรุณากรอกอีเมล';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      newErrors.email = 'รูปแบบอีเมลไม่ถูกต้อง';
+    }
+
+    if (!formData.subject.trim()) {
+      newErrors.subject = 'กรุณากรอกหัวเรื่อง';
+    } else if (formData.subject.trim().length < 5) {
+      newErrors.subject = 'หัวเรื่องต้องมีอย่างน้อย 5 ตัวอักษร';
+    }
+
+    if (!formData.message.trim()) {
+      newErrors.message = 'กรุณากรอกข้อความ';
+    } else if (formData.message.trim().length < 10) {
+      newErrors.message = 'ข้อความต้องมีอย่างน้อย 10 ตัวอักษร';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!validateForm()) {
+      toast.error('กรุณากรอกข้อมูลให้ถูกต้องและครบถ้วน');
+      return;
+    }
+
     setIsSubmitting(true);
 
     // Simulate form submission
@@ -36,6 +82,7 @@ const Contact = () => {
         subject: '',
         message: ''
       });
+      setErrors({});
       setIsSubmitting(false);
     }, 1000);
   };
@@ -48,7 +95,7 @@ const Contact = () => {
           <div className="flex justify-between items-center">
             <h1 className="text-2xl font-bold text-gray-900">ติดต่อเรา</h1>
             <Link 
-              to="/welcome" 
+              to="/" 
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >
               <FiHome size={18} />
@@ -211,10 +258,14 @@ const Contact = () => {
                       name="name"
                       value={formData.name}
                       onChange={handleChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                        errors.name ? 'border-red-500' : 'border-gray-300'
+                      }`}
                       placeholder="กรอกชื่อของคุณ"
                     />
+                    {errors.name && (
+                      <p className="mt-1 text-sm text-red-600">{errors.name}</p>
+                    )}
                   </div>
 
                   <div>
@@ -227,10 +278,14 @@ const Contact = () => {
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                        errors.email ? 'border-red-500' : 'border-gray-300'
+                      }`}
                       placeholder="your.email@example.com"
                     />
+                    {errors.email && (
+                      <p className="mt-1 text-sm text-red-600">{errors.email}</p>
+                    )}
                   </div>
                 </div>
 
@@ -244,10 +299,14 @@ const Contact = () => {
                     name="subject"
                     value={formData.subject}
                     onChange={handleChange}
-                    required
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                      errors.subject ? 'border-red-500' : 'border-gray-300'
+                    }`}
                     placeholder="เรื่องที่ต้องการติดต่อ"
                   />
+                  {errors.subject && (
+                    <p className="mt-1 text-sm text-red-600">{errors.subject}</p>
+                  )}
                 </div>
 
                 <div>
@@ -258,11 +317,15 @@ const Contact = () => {
                     name="message"
                     value={formData.message}
                     onChange={handleChange}
-                    required
                     rows={6}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none ${
+                      errors.message ? 'border-red-500' : 'border-gray-300'
+                    }`}
                     placeholder="พิมพ์ข้อความของคุณที่นี่..."
                   />
+                  {errors.message && (
+                    <p className="mt-1 text-sm text-red-600">{errors.message}</p>
+                  )}
                 </div>
 
                 <button

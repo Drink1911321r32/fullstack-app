@@ -6,7 +6,7 @@ import {
   FiPackage, FiTool, FiAlertCircle, FiStar
 } from 'react-icons/fi';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { equipmentAPI, equipmentTypeAPI } from '../../api/api';
+import { equipmentAPI, equipmentTypeAPI, unitAPI } from '../../api/api';
 import { ConfirmModal } from '../common/Modal';
 import { STORAGE_KEYS } from '../../constants';
 import { generateSerialNumber } from '../../utils';
@@ -19,14 +19,16 @@ const AddEquipment = () => {
   const location = useLocation();
   const [equipment, setEquipment] = useState([]);
   const [equipmentTypes, setEquipmentTypes] = useState([]);
+  const [units, setUnits] = useState([]); // เพิ่ม state สำหรับหน่วยนับ
   const [groupedTypes, setGroupedTypes] = useState([]); // State ใหม่สำหรับจัดกลุ่มประเภทอุปกรณ์
   const [newEquipment, setNewEquipment] = useState({
     equipment_name: '',
     model: '',
     type_id: '',
     status: 'Available',  // เปลี่ยนจาก 'available' เป็น 'Available'
-    credit: 0,
-    quantity: 1, // เพิ่มฟิลด์ quantity พร้อมค่าเริ่มต้นเป็น 1
+    credit: '',
+    quantity: '', // ให้แอดมินใส่ค่าเอง
+    unit: '', // หน่วยนับ - เริ่มต้นเป็นค่าว่างให้เลือก
     image: null
   });
   const [imagePreview, setImagePreview] = useState(null);
@@ -42,7 +44,6 @@ const AddEquipment = () => {
   const [itemsPerPage] = useState(5);
   const [sortBy, setSortBy] = useState('equipment_name');
   const [sortOrder, setSortOrder] = useState('asc');
-  const [showFilters, setShowFilters] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedEquipmentItems, setSelectedEquipmentItems] = useState(null);
   const [isItemsModalOpen, setIsItemsModalOpen] = useState(false);
@@ -70,6 +71,7 @@ const AddEquipment = () => {
   useEffect(() => {
     fetchEquipment();
     fetchEquipmentTypes();
+    fetchUnits(); // เพิ่มการเรียกดึงหน่วยนับ
   }, []);
 
   // เช็คว่ามีข้อมูลจาก Inventory มาแก้ไขหรือไม่
@@ -123,6 +125,24 @@ const AddEquipment = () => {
     }
   };
 
+  // ฟังก์ชันสำหรับดึงข้อมูลหน่วยนับ
+  const fetchUnits = async () => {
+    try {
+      const response = await unitAPI.getAll(true); // ดึงเฉพาะที่ active
+      
+      if (response && response.success && Array.isArray(response.data)) {
+        setUnits(response.data);
+      } else {
+        console.warn('Invalid units response:', response);
+        setUnits([]);
+      }
+    } catch (error) {
+      console.error('Error fetching units:', error);
+      setUnits([]);
+      // ไม่แสดง toast error เพราะถ้า API ยังไม่พร้อมจะใช้ค่า default
+    }
+  };
+
   // ดึงข้อมูลอุปกรณ์
   const fetchEquipment = async () => {
     setIsLoading(true);
@@ -171,6 +191,7 @@ const AddEquipment = () => {
     }
     
     if (!data.quantity || data.quantity < 1) errors.quantity = 'จำนวนต้องมากกว่าหรือเท่ากับ 1'; // เพิ่มการตรวจสอบ quantity
+    if (!data.unit || data.unit.trim() === '') errors.unit = 'กรุณาระบุหน่วยนับ';
     return errors;
   };
 
@@ -183,34 +204,11 @@ const AddEquipment = () => {
       let processedValue = value;
       
       // แปลงค่าตามประเภทข้อมูล
-      if (name === 'credit') {
+      if (name === 'credit' || name === 'quantity') {
         processedValue = parseInt(value, 10) || 0;
-      } else if (name === 'quantity') {
-        // สำหรับ quantity แปลงเป็นตัวเลขและเก็บกลับเป็น string ที่ไม่มี leading zero
-        const numValue = parseInt(value, 10);
-        processedValue = isNaN(numValue) || numValue < 1 ? 1 : numValue;
       } else if (name === 'type_id') {
         processedValue = parseInt(value, 10) || '';
-        
-        // เมื่อเปลี่ยนประเภทอุปกรณ์ ให้รีเซ็ต credit ถ้าไม่ใช่ Loan
-        const usageType = getSelectedTypeUsage(processedValue);
-        if (usageType === 'Disbursement') {
-          setEditingEquipment({
-            ...editingEquipment,
-            [name]: processedValue,
-            credit: 0
-          });
-          if (errors[name]) {
-            setErrors({
-              ...errors,
-              [name]: '',
-              credit: ''
-            });
-          }
-          return;
-        }
       }
-      // สำหรับค่า status ไม่ต้องแปลง เก็บเป็น string ตามที่รับมา
     
       const updatedEquipment = {
         ...editingEquipment,
@@ -222,32 +220,10 @@ const AddEquipment = () => {
       // สำหรับการเพิ่มข้อมูลใหม่
       let processedValue = value;
       
-      if (name === 'credit') {
+      if (name === 'credit' || name === 'quantity') {
         processedValue = parseInt(value, 10) || 0;
-      } else if (name === 'quantity') {
-        // สำหรับ quantity แปลงเป็นตัวเลขและเก็บกลับเป็น string ที่ไม่มี leading zero
-        const numValue = parseInt(value, 10);
-        processedValue = isNaN(numValue) || numValue < 1 ? 1 : numValue;
       } else if (name === 'type_id') {
         processedValue = parseInt(value, 10) || '';
-        
-        // เมื่อเปลี่ยนประเภทอุปกรณ์ ให้รีเซ็ต credit ถ้าไม่ใช่ Loan
-        const usageType = getSelectedTypeUsage(processedValue);
-        if (usageType === 'Disbursement') {
-          setNewEquipment({
-            ...newEquipment,
-            [name]: processedValue,
-            credit: 0
-          });
-          if (errors[name]) {
-            setErrors({
-              ...errors,
-              [name]: '',
-              credit: ''
-            });
-          }
-          return;
-        }
       }
       
       setNewEquipment({
@@ -341,6 +317,7 @@ const AddEquipment = () => {
       formData.append('status', statusToSend); // ใช้ตัวแปร statusToSend ที่กำหนดไว้ด้านบน
       formData.append('credit', equipmentData.credit);
       formData.append('quantity', equipmentData.quantity || 1);
+      formData.append('unit', equipmentData.unit || 'ชิ้น');
       if (equipmentData.image) {
         formData.append('image', equipmentData.image);
       }
@@ -362,8 +339,9 @@ const AddEquipment = () => {
           model: '',
           type_id: '',
           status: 'Available',  // เปลี่ยนจาก 'available' เป็น 'Available'
-          credit: 0,
-          quantity: 1, // รีเซ็ต quantity เป็นค่าเริ่มต้น
+          credit: '',
+          quantity: '', // ให้แอดมินใส่ค่าเอง
+          unit: '', // หน่วยนับ - รีเซ็ตเป็นค่าว่าง
           image: null
         });
         setImagePreview(null);
@@ -466,6 +444,7 @@ const AddEquipment = () => {
         formData.append('status', statusToSend);
         formData.append('credit', editData.credit);
         formData.append('quantity', editData.quantity || 1); // เพิ่ม quantity
+        formData.append('unit', editData.unit || 'ชิ้น');
         formData.append('image', editData.image);
         
         const response = await axios.put(
@@ -704,22 +683,23 @@ const AddEquipment = () => {
     <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
       <div className="pb-6">
         {/* ส่วนหัวที่ปรับปรุงใหม่ */}
-        <div className="mb-8">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex items-center space-x-4">
-              <div className="bg-white/10 backdrop-blur-sm p-3 rounded-xl">
-                <FiPackage className="w-8 h-8" />
-              </div>
-              <div>
-                <h1 className="text-3xl font-bold">Equipment Management</h1>
-                <div className="flex items-center mt-2 space-x-4 text-sm">
-                  <span className="text-indigo-200">
-                    Total: {equipment.length} รายการ
-                  </span>
+        <div className="mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
+            {/* Desktop Layout */}
+            <div className="hidden lg:flex lg:items-center lg:justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="bg-white/10 backdrop-blur-sm p-3 rounded-xl flex-shrink-0">
+                  <FiPackage className="w-8 h-8" />
+                </div>
+                <div>
+                  <h1 className="text-2xl lg:text-3xl font-bold">Equipment Management</h1>
+                  <div className="flex items-center mt-2 space-x-4 text-sm">
+                    <span className="text-indigo-200">
+                      Total: {equipment.length} รายการ
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="flex items-center space-x-3 mt-4 lg:mt-0">
               <button
                 onClick={() => { setIsRefreshing(true); fetchEquipment(); fetchEquipmentTypes(); setTimeout(() => setIsRefreshing(false), 1000); }}
                 className="bg-white/10 hover:bg-white/20 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm"
@@ -727,95 +707,51 @@ const AddEquipment = () => {
               >
                 <FiRefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
               </button>
-              <button 
-                onClick={() => setShowFilters(!showFilters)}
-                className="bg-white/10 hover:bg-white/20 p-3 rounded-xl transition-all duration-300 backdrop-blur-sm"
-              >
-                <FiFilter className="w-5 h-5" />
-              </button>
+            </div>
+
+            {/* Mobile Layout */}
+            <div className="lg:hidden">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="bg-white/10 backdrop-blur-sm p-2 rounded-lg flex-shrink-0">
+                    <FiPackage className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-base font-bold truncate">Equipment Management</h1>
+                    <span className="text-indigo-200 text-xs">
+                      Total: {equipment.length} รายการ
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => { setIsRefreshing(true); fetchEquipment(); fetchEquipmentTypes(); setTimeout(() => setIsRefreshing(false), 1000); }}
+                  className="bg-white/10 hover:bg-white/20 p-2 rounded-lg transition-all backdrop-blur-sm flex-shrink-0 ml-2"
+                  disabled={isRefreshing}
+                >
+                  <FiRefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Search และ Filter Section */}
-        {showFilters && (
-          <div className="mb-6 bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
-            <div className="bg-gray-50 px-6 py-4 border-b border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800 flex items-center">
-                <FiSearch className="mr-2" />
-                ค้นหาและกรองข้อมูล
-              </h3>
-            </div>
-            <div className="p-6">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {/* Search */}
-                <div className="md:col-span-2">
-                  <div className="relative">
-                    <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                    <input
-                      type="text"
-                      placeholder="ค้นหาชื่อ, รุ่น, หรือประเภทอุปกรณ์..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-300"
-                    />
-                  </div>
-                </div>
-                
-                {/* Status Filter */}
-                <div>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-300"
-                  >
-                    <option value="all">🔄 ทุกสถานะ</option>
-                    <option value="Available">✅ พร้อมใช้งาน</option>
-                    <option value="Repairing">🔧 ซ่อมบำรุง</option>
-                    <option value="Damaged">❌ ชำรุด</option>
-                    <option value="Lost">🔍 สูญหาย</option>
-                  </select>
-                </div>
-                
-                {/* Type Filter */}
-                <div>
-                  <select
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                    className="w-full py-3 px-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-300"
-                  >
-                    <option value="all">📦 ทุกประเภท</option>
-                    {equipmentTypes.map(type => (
-                      <option key={type.type_id} value={type.type_id}>
-                        {type.usage_type === 'Loan' ? '🔄' : '📤'} {type.type_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-          {/* Notifications shown via toast, remove inline message blocks */}
-
         {/* แบบฟอร์มเพิ่มอุปกรณ์ที่ปรับปรุงใหม่ */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden mb-8">
-          <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-8 py-6 border-b border-gray-200">
+        <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl shadow-lg sm:shadow-xl border border-gray-100 overflow-hidden mb-4 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-4 sm:px-6 md:px-8 py-3 sm:py-4 md:py-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className={`p-3 rounded-xl ${
+              <div className="flex items-center space-x-2 sm:space-x-3">
+                <div className={`p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl ${
                   editingEquipment 
                     ? 'bg-amber-100 text-amber-600' 
                     : 'bg-indigo-100 text-indigo-600'
                 }`}>
-                  {editingEquipment ? <FiEdit className="w-6 h-6" /> : <FiPlusCircle className="w-6 h-6" />}
+                  {editingEquipment ? <FiEdit className="w-5 h-5 sm:w-6 sm:h-6" /> : <FiPlusCircle className="w-5 h-5 sm:w-6 sm:h-6" />}
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold text-gray-800">
+                  <h2 className="text-sm sm:text-base md:text-lg lg:text-xl font-bold text-gray-800">
                     {editingEquipment ? '✏️ แก้ไขอุปกรณ์' : '➕ เพิ่มอุปกรณ์ใหม่'}
                   </h2>
-                  <p className="text-gray-600 text-sm">
+                  <p className="text-gray-600 text-xs sm:text-sm">
                     {editingEquipment ? 'อัพเดตข้อมูลอุปกรณ์' : 'เพิ่มอุปกรณ์เข้าสู่ระบบ'}
                   </p>
                 </div>
@@ -844,7 +780,7 @@ const AddEquipment = () => {
                     name="equipment_name"
                     value={editingEquipment ? editingEquipment.equipment_name : newEquipment.equipment_name}
                     onChange={handleChange}
-                    className={`w-full px-3 py-2 border ${errors.equipment_name ? 'border-red-300' : 'border-gray-300'} rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+                    className={`mobile-touch-target w-full px-3 py-2.5 xs:py-3 border ${errors.equipment_name ? 'border-red-300' : 'border-gray-300'} rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500`}
                     placeholder="ระบุชื่ออุปกรณ์"
                   />
                   {errors.equipment_name && <p className="mt-1 text-sm text-red-500">{errors.equipment_name}</p>}
@@ -861,7 +797,7 @@ const AddEquipment = () => {
                     name="model"
                     value={editingEquipment ? editingEquipment.model : newEquipment.model}
                     onChange={handleChange}
-                    className={`w-full px-3 py-2 border ${errors.model ? 'border-red-300' : 'border-gray-300'} rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+                    className={`mobile-touch-target w-full px-3 py-2.5 xs:py-3 border ${errors.model ? 'border-red-300' : 'border-gray-300'} rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500`}
                     placeholder="ระบุรุ่นหรือโมเดล"
                   />
                   {errors.model && <p className="mt-1 text-sm text-red-500">{errors.model}</p>}
@@ -877,7 +813,7 @@ const AddEquipment = () => {
                     name="type_id"
                     value={editingEquipment ? editingEquipment.type_id : newEquipment.type_id}
                     onChange={handleChange}
-                    className={`w-full px-4 py-3 border ${
+                    className={`mobile-touch-target w-full px-3 xs:px-4 py-2.5 xs:py-3 border ${
                       errors.type_id 
                         ? 'border-red-300 bg-red-50' 
                         : 'border-gray-300 bg-white'
@@ -926,7 +862,7 @@ const AddEquipment = () => {
                     name="status"
                     value={editingEquipment ? editingEquipment.status : newEquipment.status}
                     onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="mobile-touch-target w-full px-3 py-2.5 xs:py-3 border border-gray-300 rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="Available">พร้อมใช้งาน</option>
                   </select>
@@ -945,12 +881,13 @@ const AddEquipment = () => {
                       เครดิต <span className="text-red-500">*</span>
                     </label>
                     <input
-                      type="text"
+                      type="number"
                       id="credit"
                       name="credit"
+                      min="0"
                       value={editingEquipment ? editingEquipment.credit : newEquipment.credit}
                       onChange={handleChange}
-                      className={`w-full px-3 py-2 border ${errors.credit ? 'border-red-300' : 'border-gray-300'} rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+                      className={`mobile-touch-target w-full px-3 py-2.5 xs:py-3 border ${errors.credit ? 'border-red-300' : 'border-gray-300'} rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500`}
                       placeholder="ระบุเครดิต"
                     />
                     {errors.credit && <p className="mt-1 text-sm text-red-500">{errors.credit}</p>}
@@ -963,15 +900,56 @@ const AddEquipment = () => {
                     จำนวน <span className="text-red-500">*</span>
                   </label>
                   <input
-                    type="text"
+                    type="number"
                     id="quantity"
                     name="quantity"
+                    min="1"
                     value={editingEquipment ? editingEquipment.quantity : newEquipment.quantity}
                     onChange={handleChange}
-                    className={`w-full px-3 py-2 border ${errors.quantity ? 'border-red-300' : 'border-gray-300'} rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+                    className={`mobile-touch-target w-full px-3 py-2.5 xs:py-3 border ${errors.quantity ? 'border-red-300' : 'border-gray-300'} rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500`}
                     placeholder="ระบุจำนวน"
                   />
                   {errors.quantity && <p className="mt-1 text-sm text-red-500">{errors.quantity}</p>}
+                </div>
+
+                {/* หน่วยนับ */}
+                <div>
+                  <label htmlFor="unit" className="block text-sm font-medium text-gray-700 mb-1">
+                    หน่วยนับ <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="unit"
+                    name="unit"
+                    value={editingEquipment ? editingEquipment.unit : newEquipment.unit}
+                    onChange={handleChange}
+                    className={`mobile-touch-target w-full px-3 py-2.5 xs:py-3 border ${errors.unit ? 'border-red-300' : 'border-gray-300'} rounded-lg xs:rounded-xl text-sm xs:text-base focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+                  >
+                    <option value="" disabled>กรุณาเลือกหน่วยนับ</option>
+                    {units.length > 0 ? (
+                      units.map(unit => (
+                        <option key={unit.unit_id} value={unit.unit_name}>
+                          {unit.unit_name} {unit.unit_name_en ? `(${unit.unit_name_en})` : ''}
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="ชิ้น">ชิ้น</option>
+                        <option value="อัน">อัน</option>
+                        <option value="เครื่อง">เครื่อง</option>
+                        <option value="ชุด">ชุด</option>
+                        <option value="แท่ง">แท่ง</option>
+                        <option value="แผ่น">แผ่น</option>
+                        <option value="เล่ม">เล่ม</option>
+                        <option value="กล่อง">กล่อง</option>
+                        <option value="เส้น">เส้น</option>
+                        <option value="ม้วน">ม้วน</option>
+                        <option value="ขวด">ขวด</option>
+                        <option value="ตัว">ตัว</option>
+                        <option value="คู่">คู่</option>
+                      </>
+                    )}
+                  </select>
+                  {errors.unit && <p className="mt-1 text-sm text-red-500">{errors.unit}</p>}
                 </div>
 
                 {/* รูปภาพ */}
@@ -1008,7 +986,7 @@ const AddEquipment = () => {
                           className="h-32 w-32 object-cover rounded-md"
                           onError={(e) => {
                             e.target.onerror = null;
-                            e.target.src = 'https://via.placeholder.com/100?text=Error+Loading';
+                            e.target.style.display = 'none';
                           }}
                         />
                         <button
@@ -1032,13 +1010,13 @@ const AddEquipment = () => {
                 </div>
               </div>
 
-              <div className="mt-6 flex justify-end space-x-3">
+              <div className="mt-6 flex flex-col xs:flex-row justify-end space-y-2 xs:space-y-0 xs:space-x-3">
                 {editingEquipment ? (
                   <>
                     <button
                       type="button"
                       onClick={cancelEditing}
-                      className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50"
+                      className="mobile-touch-target w-full xs:w-auto px-4 xs:px-6 py-2.5 xs:py-3 border border-gray-300 rounded-lg xs:rounded-xl text-sm xs:text-base text-gray-700 bg-white hover:bg-gray-50"
                     >
                       ยกเลิก
                     </button>
@@ -1046,7 +1024,7 @@ const AddEquipment = () => {
                       type="button"
                       onClick={saveEditing}
                       disabled={isLoading}
-                      className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 flex items-center disabled:opacity-50"
+                      className="mobile-touch-target w-full xs:w-auto px-4 xs:px-6 py-2.5 xs:py-3 bg-indigo-600 text-white text-sm xs:text-base rounded-lg xs:rounded-xl hover:bg-indigo-700 flex items-center justify-center disabled:opacity-50"
                     >
                       {isLoading ? 'กำลังบันทึก...' : (
                         <>
@@ -1060,7 +1038,7 @@ const AddEquipment = () => {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 flex items-center disabled:opacity-50"
+                    className="mobile-touch-target w-full xs:w-auto px-4 xs:px-6 py-2.5 xs:py-3 bg-indigo-600 text-white text-sm xs:text-base rounded-lg xs:rounded-xl hover:bg-indigo-700 flex items-center justify-center disabled:opacity-50"
                   >
                     {isLoading ? 'กำลังเพิ่ม...' : (
                       <>

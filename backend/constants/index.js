@@ -33,7 +33,9 @@ const JWT_CONFIG = {
 const UPLOAD_CONFIG = {
   MAX_FILE_SIZE: 5 * 1024 * 1024, // 5MB
   ALLOWED_TYPES: ['image/jpeg', 'image/png', 'image/gif'],
-  UPLOAD_PATH: './uploads/equipment/'
+  
+  // แก้ไขจาก ./uploads/... เป็น Full Path บน Linux
+  UPLOAD_PATH: '/var/www/cbb/uploads/equipment/'
 };
 
 // Database Configuration

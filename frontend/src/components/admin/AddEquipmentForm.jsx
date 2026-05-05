@@ -59,8 +59,25 @@ const AddEquipmentForm = () => {
 
   const validateForm = (data) => {
     const errors = {};
-    if (!data.equipment_name) errors.equipment_name = 'กรุณาระบุชื่ออุปกรณ์';
-    if (!data.model) errors.model = 'กรุณาระบุรุ่น/โมเดล';
+    
+    // Validate equipment_name
+    if (!data.equipment_name) {
+      errors.equipment_name = 'กรุณาระบุชื่ออุปกรณ์';
+    } else if (data.equipment_name.trim().length < 2 || data.equipment_name.trim().length > 255) {
+      errors.equipment_name = 'ชื่ออุปกรณ์ต้องมี 2-255 ตัวอักษร';
+    } else if (!/^[ก-๙\s\-]+$/.test(data.equipment_name.trim())) {
+      errors.equipment_name = 'ชื่ออุปกรณ์ต้องเป็นภาษาไทยเท่านั้น สามารถใช้ - ได้ แต่ห้ามใส่ตัวเลข';
+    }
+    
+    // Validate model
+    if (!data.model) {
+      errors.model = 'กรุณาระบุรุ่น/โมเดล';
+    } else if (data.model.trim().length > 255) {
+      errors.model = 'รุ่นต้องไม่เกิน 255 ตัวอักษร';
+    } else if (!/^[ก-๙a-zA-Z0-9\s\-]+$/.test(data.model.trim())) {
+      errors.model = 'รุ่นสามารถใช้ภาษาไทย อังกฤษ ตัวเลข และ - เท่านั้น';
+    }
+    
     if (!data.type_id) errors.type_id = 'กรุณาเลือกประเภทอุปกรณ์';
     
     const usageType = getSelectedTypeUsage(data.type_id);
@@ -200,33 +217,33 @@ const AddEquipmentForm = () => {
     <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="mb-6">
+        <div className="mb-4 sm:mb-6">
           <button
             onClick={() => navigate('/admin/inventory')}
-            className="flex items-center text-gray-600 hover:text-gray-900 mb-4 transition-colors"
+            className="flex items-center text-gray-600 hover:text-gray-900 mb-2 sm:mb-4 transition-colors text-sm sm:text-base"
           >
-            <FiArrowLeft className="mr-2" />
+            <FiArrowLeft className="mr-2 w-4 h-4 sm:w-5 sm:h-5" />
             กลับไปหน้าคลังอุปกรณ์
           </button>
           
-          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex items-center space-x-4">
-              <div className="bg-white/10 backdrop-blur-sm p-3 rounded-xl">
-                <FiPackage className="w-8 h-8" />
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg sm:rounded-xl md:rounded-2xl p-3 sm:p-4 md:p-6 text-white shadow-lg sm:shadow-xl">
+            <div className="flex items-center space-x-2 sm:space-x-3 md:space-x-4">
+              <div className="bg-white/10 backdrop-blur-sm p-2 sm:p-2.5 md:p-3 rounded-lg sm:rounded-xl flex-shrink-0">
+                <FiPackage className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold">เพิ่มอุปกรณ์ใหม่</h1>
-                <p className="text-indigo-100 mt-1">เพิ่มอุปกรณ์เข้าสู่ระบบคลัง</p>
+                <h1 className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold">เพิ่มอุปกรณ์ใหม่</h1>
+                <p className="text-indigo-100 mt-0.5 sm:mt-1 text-xs sm:text-sm">เพิ่มอุปกรณ์เข้าสู่ระบบคลัง</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Form */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-          <div className="p-8">
+        <div className="bg-white rounded-lg sm:rounded-xl md:rounded-2xl shadow-lg sm:shadow-xl border border-gray-100 overflow-hidden">
+          <div className="p-4 sm:p-6 md:p-8">
             <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6">
                 {/* ชื่ออุปกรณ์ */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -409,18 +426,18 @@ const AddEquipmentForm = () => {
               </div>
 
               {/* Buttons */}
-              <div className="mt-8 flex justify-end space-x-3">
+              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => navigate('/admin/inventory')}
-                  className="px-6 py-2.5 border-2 border-gray-300 rounded-xl text-gray-700 bg-white hover:bg-gray-50 font-medium transition-all duration-300"
+                  className="mobile-touch-target w-full sm:w-auto px-4 sm:px-6 py-2.5 text-sm sm:text-base border-2 border-gray-300 rounded-xl text-gray-700 bg-white hover:bg-gray-50 font-medium transition-all duration-300"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 font-medium transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl flex items-center space-x-2"
+                  className="mobile-touch-target w-full sm:w-auto px-4 sm:px-6 py-2.5 text-sm sm:text-base bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 font-medium transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl flex items-center justify-center space-x-2"
                 >
                   {isLoading ? (
                     <>

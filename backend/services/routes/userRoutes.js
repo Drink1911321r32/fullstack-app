@@ -3,10 +3,11 @@ const router = express.Router();
 const userController = require('../../controllers/userController');
 const settingsController = require('../../controllers/settingsController');
 const { protect, admin } = require('../../middleware/authMiddleware');
+const { loginLimiter, registerLimiter } = require('../../middleware/rateLimitMiddleware');
 
 // Public routes - ไม่ต้องมี authentication
-router.post('/register', userController.register);
-router.post('/login', userController.login);
+router.post('/register', registerLimiter, userController.register);
+router.post('/login', loginLimiter, userController.login);
 router.post('/logout', userController.logout);
 router.get('/settings/public/:key', settingsController.getSettingByKey); // Public setting endpoint
 

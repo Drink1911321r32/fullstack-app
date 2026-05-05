@@ -6,7 +6,8 @@ const { pool } = require('../../config/db');
 // ตั้งค่า Multer
 const profileStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '../../uploads/profiles');
+    // ใช้ absolute path ที่ nginx serve
+    const uploadDir = '/var/www/cbb/uploads/profiles';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -19,21 +20,21 @@ const profileStorage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|gif/;
+  const allowedTypes = /jpeg|jpg|png|gif|webp|bmp|tiff|tif|svg|heic|heif|avif/;
   const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
+  const mimetype = /image\/.*/i.test(file.mimetype);
 
   if (mimetype && extname) {
     return cb(null, true);
   } else {
-    cb(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPEG, PNG, GIF)'));
+    cb(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPEG, PNG, GIF, WebP, BMP, TIFF, SVG, HEIC, HEIF, AVIF)'));
   }
 };
 
 const profileUpload = multer({
   storage: profileStorage,
   fileFilter: fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }
+  limits: { fileSize: 20 * 1024 * 1024 } // 20MB
 });
 
 /**
@@ -42,7 +43,8 @@ const profileUpload = multer({
 const deleteImageFile = (imagePath) => {
   if (!imagePath) return;
   
-  const fullPath = path.join(__dirname, '..', '..', imagePath);
+  // ใช้ absolute path เพราะไฟล์เก็บที่ /var/www/cbb/uploads/
+  const fullPath = `/var/www/cbb${imagePath}`;
   if (fs.existsSync(fullPath)) {
     fs.unlinkSync(fullPath);
   }
@@ -52,10 +54,23 @@ const deleteImageFile = (imagePath) => {
  * อัปเดตรูปโปรไฟล์
  */
 const updateUserProfileImage = async (userId, file) => {
-  const [users] = await pool.query('SELECT profile_image FROM members WHERE member_id = ?', [userId]);
+  // console.log('updateUserProfileImage called with userId:', userId);
+  // console.log('File info:', { filename: file.filename, path: file.path });
+
+  // ตรวจสอบใน members table ก่อน
+  const [users] = await pool.query('SELECT member_id, profile_image FROM members WHERE member_id = ?', [userId]);
+  // console.log('Query result:', users);
 
   if (users.length === 0) {
-    fs.unlinkSync(file.path);
+    // ลบไฟล์ที่อัปโหลดมา
+    try {
+      if (fs.existsSync(file.path)) {
+        fs.unlinkSync(file.path);
+        // console.log('Deleted uploaded file:', file.path);
+      }
+    } catch (err) {
+      console.error('Error deleting file in service:', err);
+    }
     throw new Error('ไม่พบผู้ใช้');
   }
 

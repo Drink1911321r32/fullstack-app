@@ -39,6 +39,7 @@ exports.protect = async (req, res, next) => {
         
         req.user = user.get({ plain: true });
         req.user.user_type = 'admin';
+        req.user.admin_id = user.admin_id; // เพิ่ม admin_id
         req.user.user_id = user.admin_id; // backward compat
         req.userRole = 'admin';
       } else {
@@ -51,6 +52,13 @@ exports.protect = async (req, res, next) => {
         if (!user) {
           return res.status(HTTP_STATUS.UNAUTHORIZED).json(
             formatErrorResponse('ไม่พบสมาชิก', HTTP_STATUS.UNAUTHORIZED)
+          );
+        }
+        
+        // ตรวจสอบว่า user ถูก soft delete หรือไม่
+        if (user.deleted_at || user.is_active === 0) {
+          return res.status(HTTP_STATUS.UNAUTHORIZED).json(
+            formatErrorResponse('บัญชีถูกปิดการใช้งาน กรุณาติดต่อผู้ดูแลระบบ', HTTP_STATUS.UNAUTHORIZED)
           );
         }
         

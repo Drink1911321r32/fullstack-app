@@ -3,6 +3,7 @@ const router = express.Router();
 const adminController = require('../../controllers/adminController');
 const userController = require('../../controllers/userController');
 const settingsController = require('../../controllers/settingsController');
+const penaltyRefundController = require('../../controllers/penaltyRefundController');
 const { verifyToken, isAdmin } = require('../../middleware/authMiddleware');
 const jwt = require('jsonwebtoken');
 
@@ -45,28 +46,28 @@ router.use(isAdmin);
  * @desc    ดึงข้อมูลโปรไฟล์ของ Admin
  * @access  Admin only
  */
-router.get('/profile', userController.getUserProfile);
+router.get('/profile', adminController.getAdminProfile);
 
 /**
  * @route   PUT /api/admin/profile
  * @desc    อัปเดทข้อมูลโปรไฟล์ของ Admin
  * @access  Admin only
  */
-router.put('/profile', userController.updateUserProfile);
+router.put('/profile', adminController.updateAdminProfile);
 
 /**
  * @route   POST /api/admin/profile/image
  * @desc    อัปโหลดรูปโปรไฟล์ของ Admin
  * @access  Admin only
  */
-router.post('/profile/image', userController.uploadProfileImage, userController.updateProfileImage);
+router.post('/profile/image', adminController.uploadAdminProfileImage, adminController.updateAdminProfileImage);
 
 /**
  * @route   DELETE /api/admin/profile/image
  * @desc    ลบรูปโปรไฟล์ของ Admin
  * @access  Admin only
  */
-router.delete('/profile/image', userController.deleteProfileImage);
+router.delete('/profile/image', adminController.deleteAdminProfileImage);
 
 /**
  * @route   GET /api/admin/users
@@ -154,10 +155,24 @@ router.patch('/users/:userId/toggle-status', adminController.toggleUserStatus);
 
 /**
  * @route   DELETE /api/admin/users/:userId
- * @desc    ลบผู้ใช้
+ * @desc    ลบผู้ใช้ (Soft Delete)
  * @access  Admin only
  */
 router.delete('/users/:userId', adminController.deleteUser);
+
+/**
+ * @route   POST /api/admin/users/:userId/restore
+ * @desc    กู้คืนผู้ใช้ที่ถูกลบ
+ * @access  Admin only
+ */
+router.post('/users/:userId/restore', adminController.restoreUser);
+
+/**
+ * @route   GET /api/admin/users/deleted/all
+ * @desc    ดึงรายการผู้ใช้ที่ถูกลบทั้งหมด
+ * @access  Admin only
+ */
+router.get('/users/deleted/all', adminController.getDeletedUsers);
 
 /**
  * @route   POST /api/admin/users/:userId/credit
@@ -228,5 +243,66 @@ router.get('/reports/export/pdf', adminController.exportReportPDF);
  * @access  Admin only
  */
 router.get('/reports/export/excel', adminController.exportReportExcel);
+
+/**
+ * @route   POST /api/admin/check-missing-images
+ * @desc    ตรวจสอบและแก้ไขรูปภาพที่หายไป
+ * @access  Admin only
+ */
+router.post('/check-missing-images', async (req, res) => {
+  try {
+    const { checkMissingImages } = require('../../utils/checkMissingImages');
+    const result = await checkMissingImages();
+    res.json({
+      success: true,
+      message: 'ตรวจสอบเสร็จสิ้น',
+      data: result
+    });
+  } catch (error) {
+    console.error('Error checking missing images:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการตรวจสอบรูปภาพ',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * @route   GET /api/admin/missing-images
+ * @desc    ดึงรายการรูปภาพที่หายไป
+ * @access  Admin only
+ */
+router.get('/missing-images', async (req, res) => {
+  try {
+    const { getMissingImagesList } = require('../../utils/checkMissingImages');
+    const missingImages = await getMissingImagesList();
+    res.json({
+      success: true,
+      data: missingImages
+    });
+  } catch (error) {
+    console.error('Error getting missing images:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการดึงข้อมูล',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * @route   POST /api/admin/refund/process
+ * @desc    รัน penalty refund processing ด้วยตนเอง
+ * @access  Admin only
+ */
+router.post('/refund/process', penaltyRefundController.manualProcessPenaltyRefund);
+
+/**
+ * @route   GET /api/admin/refund/status
+ * @desc    ดึงสถานะ penalty refund schedule
+ * @access  Admin only
+ */
+router.get('/refund/status', penaltyRefundController.getPenaltyRefundStatus);
 
 module.exports = router;

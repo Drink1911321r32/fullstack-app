@@ -2,7 +2,7 @@
 const ReturnTransaction = require('../models/ReturnTransaction');
 const { notifyEquipmentReturned, notifyCreditChange } = require('../utils/notificationHelper');
 const { addItemHistory } = require('./equipmentItemController');
-const { updateEquipmentQuantity, getPenaltyCreditPerHour, calculateHoursDifference } = require('../utils');
+const { updateEquipmentQuantity, getPenaltyCreditPerHour, calculatePenalty, calculatePenaltyWithType, getPenaltyType, calculateHoursDifference } = require('../utils');
 
 /**
  * บันทึกการคืนอุปกรณ์
@@ -240,9 +240,13 @@ const createReturnTransaction = async (req, res) => {
       // 2.2 หักค่าปรับคืนช้าทันที + บันทึก schedule คืนค่าปรับ
       if (hoursOverdue > 0 && userExists) {
         const penaltyCreditPerHour = await getPenaltyCreditPerHour();
+        // ใช้ penalty_type จากตาราบันทึกเมื่อยืม (snapshot) แทนดึงจาก system_settings ปัจจุบัน
+        const penaltyType = borrow.penalty_type || 'hour';
         
-        // คำนวณค่าปรับแบบรายชั่วโมง
-        latePenalty = Math.ceil(hoursOverdue * penaltyCreditPerHour);
+        // คำนวณค่าปรับตามประเภทที่บันทึกไว้ตอนยืม
+        latePenalty = calculatePenaltyWithType(hoursOverdue, penaltyType, penaltyCreditPerHour);
+        
+        const penaltyUnit = penaltyType === 'day' ? Math.ceil(hoursOverdue / 24) + ' วัน' : hoursOverdue + ' ชั่วโมง';
         
         const [currentUser] = await connection.query(
           'SELECT credit FROM members WHERE member_id = ?',
@@ -264,14 +268,15 @@ const createReturnTransaction = async (req, res) => {
             borrow.member_id,
             -latePenalty,
             borrowing_id,
-            `ค่าปรับคืนช้า: ${equipment[0].equipment_name} (${hoursOverdue} ชั่วโมง × ${penaltyCreditPerHour})`,            balanceAfterLatePenalty,
+            `ค่าปรับคืนช้า: ${equipment[0].equipment_name} (เกิน ${penaltyUnit} × ${penaltyCreditPerHour})`,
+            balanceAfterLatePenalty,
             adminId
           ]
         );
 
         notifyCreditChange(borrow.member_id, {
           amount: -latePenalty,
-          description: `ค่าปรับคืนช้า: ${equipment[0].equipment_name} (${hoursOverdue} ชั่วโมง)`,
+          description: `ค่าปรับคืนช้า: ${equipment[0].equipment_name} (เกิน ${penaltyUnit})`,
           balance_after: balanceAfterLatePenalty
         });
 
@@ -404,10 +409,8 @@ const createReturnTransaction = async (req, res) => {
         );
         
         // อัพเดทสถานะ item เป็น available
-        let newItemStatus = 'Available';
-        if (damage_cost > 0) {
-          newItemStatus = 'Maintenance'; // ถ้าเสียหายให้เข้าซ่อม
-        }
+        // ให้ admin ไปจัดการสถานะทีหลังในหน้า Inventory ถ้าต้องการเปลี่ยนเป็น Maintenance
+        const newItemStatus = 'Available';
         
         await connection.query(
           'UPDATE equipment_items SET status = ? WHERE item_id = ?',
@@ -533,14 +536,26 @@ const getAllReturns = async (req, res) => {
         m.last_name,
         m.email,
         m.profile_image,
+        s.student_code,
+        f.faculty_name,
+        mj.major_name,
         e.equipment_name,
         e.model,
-        CONCAT(a.first_name, ' ', a.last_name) as inspector_name
+        et.type_name,
+        CONCAT(a.first_name, ' ', a.last_name) as inspector_name,
+        GROUP_CONCAT(DISTINCT ei.serial_number ORDER BY ei.serial_number SEPARATOR ', ') as serial_numbers
       FROM return_transactions r
       LEFT JOIN borrowing_transactions b ON r.borrowing_id = b.transaction_id
       LEFT JOIN members m ON r.member_id = m.member_id
+      LEFT JOIN students s ON m.member_id = s.member_id
+      LEFT JOIN faculties f ON s.faculty_id = f.faculty_id
+      LEFT JOIN majors mj ON s.major_id = mj.major_id
       LEFT JOIN equipments e ON r.equipment_id = e.equipment_id
+      LEFT JOIN equipmenttypes et ON e.type_id = et.type_id
       LEFT JOIN admins a ON r.inspected_by_admin = a.admin_id
+      LEFT JOIN borrowing_transaction_items bti ON b.transaction_id = bti.transaction_id
+      LEFT JOIN equipment_items ei ON bti.item_id = ei.item_id
+      GROUP BY r.return_id
       ORDER BY r.created_at DESC`
     );
 
@@ -594,8 +609,82 @@ const getUserReturns = async (req, res) => {
   }
 };
 
+/**
+ * ดึงข้อมูลการยืมพร้อมคำนวณค่าปรับล่วงหน้า (สำหรับ Frontend preview)
+ * ใช้ penalty_type จากการบันทึก ไม่ใช่จาก system_settings
+ */
+const getBorrowingWithPenaltyPreview = async (req, res) => {
+  const connection = await pool.getConnection();
+  
+  try {
+    const { borrowing_id } = req.params;
+    
+    // ดึงข้อมูลการยืม
+    const [borrowing] = await connection.query(
+      `SELECT bt.*, e.equipment_name, e.credit as equipment_credit
+       FROM borrowing_transactions bt
+       JOIN equipments e ON bt.equipment_id = e.equipment_id
+       WHERE bt.transaction_id = ?`,
+      [borrowing_id]
+    );
+    
+    if (borrowing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'ไม่พบรายการยืมนี้'
+      });
+    }
+    
+    const borrow = borrowing[0];
+    
+    // คำนวณชั่วโมงที่เกิน
+    const expectedDate = new Date(borrow.expected_return_date);
+    const now = new Date();
+    const timeDiff = now - expectedDate;
+    const hoursOverdue = Math.max(0, Math.ceil(timeDiff / (1000 * 60 * 60)));
+    
+    // ดึง penalty ที่บันทึกไว้ตอนยืม
+    const penaltyType = borrow.penalty_type || 'hour';
+    const penaltyValue = await getPenaltyCreditPerHour();
+    
+    // คำนวณค่าปรับ
+    let latePenalty = 0;
+    if (hoursOverdue > 0) {
+      latePenalty = calculatePenaltyWithType(hoursOverdue, penaltyType, penaltyValue);
+    }
+    
+    // ส่งกลับข้อมูล
+    return res.json({
+      success: true,
+      data: {
+        transaction_id: borrow.transaction_id,
+        equipment_name: borrow.equipment_name,
+        quantity_borrowed: borrow.quantity_borrowed,
+        total_returned: borrow.total_returned,
+        quantity_remaining: borrow.quantity_borrowed - (borrow.total_returned || 0),
+        expected_return_date: borrow.expected_return_date,
+        hours_overdue: hoursOverdue,
+        is_overdue: hoursOverdue > 0,
+        penalty_type: penaltyType,
+        penalty_value: penaltyValue,
+        late_penalty: latePenalty,
+        penalty_per_unit: latePenalty > 0 ? Math.ceil(latePenalty / (borrow.quantity_borrowed - (borrow.total_returned || 0))) : 0,
+        accumulated_penalty: borrow.accumulated_penalty || 0,
+        credit_deducted: borrow.credit_deducted || 0
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching borrowing with penalty:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาด: ' + error.message
+    });
+  }
+};
+
 module.exports = {
   createReturnTransaction,
   getAllReturns,
-  getUserReturns
+  getUserReturns,
+  getBorrowingWithPenaltyPreview
 };

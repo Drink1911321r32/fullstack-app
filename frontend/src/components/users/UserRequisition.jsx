@@ -347,6 +347,10 @@ const UserRequisition = () => {
 
     if (!formData.purpose.trim()) {
       newErrors.purpose = 'กรุณาระบุวัตถุประสงค์การเบิก';
+    } else if (formData.purpose.length > 500) {
+      newErrors.purpose = 'วัตถุประสงค์ต้องไม่เกิน 500 ตัวอักษร';
+    } else if (!/^[ก-๙\s]+$/.test(formData.purpose.trim())) {
+      newErrors.purpose = 'วัตถุประสงค์ต้องเป็นภาษาไทยเท่านั้น ห้ามมีอักขระพิเศษ';
     }
 
     setErrors(newErrors);
@@ -498,19 +502,19 @@ const UserRequisition = () => {
   }, []);
 
   return (
-    <div className="max-w-7xl mx-auto">
-      <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-        <h1 className="text-2xl font-semibold text-gray-800 mb-2">เบิกวัสดุ</h1>
-        <p className="text-gray-600">
+    <div className="max-w-7xl mx-auto p-3 xs:p-4 sm:p-5 md:p-6">
+      <div className="bg-white rounded-lg xs:rounded-xl shadow-sm p-4 xs:p-5 sm:p-6 mb-4 xs:mb-5 sm:mb-6">
+        <h1 className="responsive-text-xl sm:text-2xl font-semibold text-gray-800 mb-2">เบิกวัสดุ</h1>
+        <p className="text-gray-600 responsive-text-sm">
           เลือกวัสดุที่ต้องการเบิก กรอกข้อมูลการเบิก และส่งคำขอเพื่อรับการอนุมัติ
         </p>
       </div>
 
       {/* วัสดุที่เลือก */}
       {selectedMaterials.length > 0 && (
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-800 mb-4">วัสดุที่เลือก</h2>
-          <div className="overflow-x-auto">
+        <div className="bg-white rounded-lg xs:rounded-xl shadow-sm p-4 xs:p-5 sm:p-6 mb-4 xs:mb-5 sm:mb-6">
+          <h2 className="responsive-text-base sm:text-lg font-semibold text-gray-800 mb-3 xs:mb-4">วัสดุที่เลือก</h2>
+          <div className="mobile-scroll-x">
             <table className="min-w-full divide-y divide-gray-200">
               <thead>
                 <tr>
@@ -683,8 +687,8 @@ const UserRequisition = () => {
       )}
 
       {/* ส่วนค้นหาและกรอง */}
-      <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="bg-white rounded-lg xs:rounded-xl shadow-sm p-4 xs:p-5 sm:p-6 mb-4 xs:mb-5 sm:mb-6">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 xs:gap-4">
           <div className="w-full md:w-1/3">
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -723,8 +727,8 @@ const UserRequisition = () => {
       </div>
 
       {/* รายการวัสดุ */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">รายการวัสดุประเภทเบิก-จ่าย</h2>
+      <div className="bg-white rounded-lg xs:rounded-xl shadow-sm p-4 xs:p-5 sm:p-6">
+        <h2 className="responsive-text-base sm:text-lg font-semibold text-gray-800 mb-3 xs:mb-4">รายการวัสดุประเภทเบิก-จ่าย</h2>
 
         {isLoading ? (
           <div className="flex justify-center items-center h-64">
@@ -733,8 +737,8 @@ const UserRequisition = () => {
         ) : filteredMaterials.length === 0 ? (
           <div className="text-center py-12">
             <FiInfo className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-lg font-medium text-gray-900">ไม่พบวัสดุ</h3>
-            <p className="mt-1 text-gray-500">
+            <h3 className="mt-2 responsive-text-base sm:text-lg font-medium text-gray-900">ไม่พบวัสดุ</h3>
+            <p className="mt-1 text-gray-500 responsive-text-sm">
               {searchTerm || typeFilter !== 'all' 
                 ? 'ไม่พบวัสดุที่ตรงกับเงื่อนไขการค้นหา' 
                 : 'ไม่มีวัสดุในระบบ'}
@@ -752,7 +756,7 @@ const UserRequisition = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 xs:gap-4 sm:gap-5 md:gap-6">
             {filteredMaterials.map(item => {
               const isSelected = selectedMaterials.some(selected => selected.id === item.id);
 

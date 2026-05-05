@@ -9,17 +9,33 @@ const isDevelopment = process.env.NODE_ENV !== 'production';
  */
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 นาที
-  max: isDevelopment ? 500 : 100, // Development: 500, Production: 100 requests ต่อ window
+  max: isDevelopment ? 2000 : 500, // Development: 2000, Production: 500 requests ต่อ window (เพิ่มจาก 300 เป็น 500)
   message: {
     success: false,
     message: 'มีการเรียกใช้ API มากเกินไป กรุณารอสักครู่'
   },
   standardHeaders: true,
   legacyHeaders: false,
-  // Skip localhost ใน development
-  skip: (req) => isDevelopment && (req.ip === '::1' || req.ip === '127.0.0.1' || req.ip === 'localhost'),
+  // Skip localhost ใน development และ skip สำหรับ authenticated users ที่มี valid token
+  skip: (req) => {
+    // Skip localhost in development
+    if (isDevelopment && (req.ip === '::1' || req.ip === '127.0.0.1' || req.ip === 'localhost')) {
+      return true;
+    }
+    // Skip login/register endpoints (ใช้ loginLimiter/registerLimiter แทน)
+    if (req.path === '/users/login' || req.path === '/users/register') {
+      return true;
+    }
+    // Skip authenticated users (เพิ่ม allowance สำหรับ logged-in users)
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      // Authenticated users มี rate limit ที่สูงขึ้น
+      return false; // ใช้ rate limit แต่จะเพิ่ม max
+    }
+    return false;
+  },
   handler: (req, res) => {
-    logger.warn(`Rate limit exceeded for IP: ${req.ip}`);
+    const realIP = req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.ip;
+    logger.warn(`Rate limit exceeded for IP: ${realIP}, Path: ${req.path}`);
     res.status(429).json({
       success: false,
       message: 'มีการเรียกใช้ API มากเกินไป กรุณารอสักครู่',
@@ -32,18 +48,19 @@ const apiLimiter = rateLimit({
  * Rate Limiter สำหรับ Login
  */
 const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 นาที
-  max: 5, // จำกัด 5 ครั้งต่อ window
+  windowMs: 1 * 60 * 1000, // 1 นาที
+  max: isDevelopment ? 100 : 10, // Development: 100, Production: 10 ครั้งต่อ window
   skipSuccessfulRequests: true, // ไม่นับถ้า login สำเร็จ
   message: {
     success: false,
-    message: 'พยายาม login มากเกินไป กรุณารอ 15 นาที'
+    message: 'พยายาม login มากเกินไป กรุณารอ 1 นาที'
   },
   handler: (req, res) => {
-    logger.warn(`Login rate limit exceeded for IP: ${req.ip}, Email: ${req.body.email}`);
+    const realIP = req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.ip;
+    logger.warn(`Login rate limit exceeded for IP: ${realIP}, Email: ${req.body.email}`);
     res.status(429).json({
       success: false,
-      message: 'พยายาม login มากเกินไป กรุณารอ 15 นาที',
+      message: 'พยายาม login มากเกินไป กรุณารอ 1 นาที',
       retryAfter: req.rateLimit.resetTime
     });
   }

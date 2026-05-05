@@ -21,12 +21,16 @@ const UserReports = () => {
   const [creditPeriod, setCreditPeriod] = useState('monthly');
   const [exportFormat, setExportFormat] = useState('pdf');
   const [reportData, setReportData] = useState({});
+  
+  // ตรวจสอบว่าเป็นมือถือหรือไม่ (< 1024px)
+  const isMobile = window.innerWidth < 1024;
+  
   const [expandedSections, setExpandedSections] = useState({
-    overview: true,
-    borrowing: true,
-    credit: true,
-    disbursement: true,
-    performance: false
+    overview: !isMobile,      // ปิดในมือถือ, เปิดในคอม
+    borrowing: !isMobile,     // ปิดในมือถือ, เปิดในคอม
+    credit: !isMobile,        // ปิดในมือถือ, เปิดในคอม
+    disbursement: !isMobile,  // ปิดในมือถือ, เปิดในคอม
+    performance: false        // ปิดทั้งหมด
   });
 
   useEffect(() => {
@@ -131,13 +135,90 @@ const UserReports = () => {
   };
 
   return (
-    <div className="bg-gray-50 min-h-screen p-2 sm:p-4 md:p-6">
+    <div className="bg-gray-50 min-h-screen p-3 xs:p-4 sm:p-5 md:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <div className="bg-gradient-to-r from-indigo-600 to-blue-600 rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center space-x-4">
+        <div className="mb-4 xs:mb-5 sm:mb-6 md:mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-blue-600 rounded-lg xs:rounded-xl sm:rounded-2xl p-4 xs:p-5 sm:p-6 text-white shadow-xl">
+            {/* Mobile Layout (single scrollable row) */}
+            <div className="lg:hidden">
+              <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-2 -mx-2 px-2 sm:mx-0 sm:px-0">
+                <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                  <div className="bg-white/20 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/30">
+                    <FiBarChart className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-bold text-white drop-shadow-lg whitespace-nowrap">รายงานผลการใช้งาน</h1>
+                    <p className="text-indigo-100 font-medium text-sm sm:text-base whitespace-nowrap">วิเคราะห์และติดตามการใช้งานระบบของคุณ</p>
+                  </div>
+                </div>
+                
+                {/* Preset Range Selector - Mobile */}
+                {dateRangeType === 'preset' && (
+                  <select
+                    value={dateRange}
+                    onChange={(e) => setDateRange(e.target.value)}
+                    className="bg-white/20 text-white border border-white/30 rounded-xl px-3 py-2 backdrop-blur-sm focus:ring-2 focus:ring-white/50 text-xs sm:text-sm flex-shrink-0 whitespace-nowrap"
+                  >
+                    <option value="all" className="text-gray-900">ทั้งหมด (ตั้งแต่เริ่มต้น)</option>
+                    <option value="7days" className="text-gray-900">7 วันที่ผ่านมา</option>
+                    <option value="1month" className="text-gray-900">1 เดือนที่ผ่านมา</option>
+                    <option value="3months" className="text-gray-900">3 เดือนที่ผ่านมา</option>
+                    <option value="6months" className="text-gray-900">6 เดือนที่ผ่านมา</option>
+                    <option value="1year" className="text-gray-900">1 ปีที่ผ่านมา</option>
+                  </select>
+                )}
+                
+                {/* Custom Date Range - Mobile */}
+                {dateRangeType === 'custom' && (
+                  <>
+                    <input
+                      type="date"
+                      value={customStartDate}
+                      onChange={(e) => setCustomStartDate(e.target.value)}
+                      className="bg-white/20 text-white border border-white/30 rounded-xl px-2 py-2 backdrop-blur-sm focus:ring-2 focus:ring-white/50 text-xs flex-shrink-0"
+                    />
+                    <input
+                      type="date"
+                      value={customEndDate}
+                      onChange={(e) => setCustomEndDate(e.target.value)}
+                      min={customStartDate}
+                      className="bg-white/20 text-white border border-white/30 rounded-xl px-2 py-2 backdrop-blur-sm focus:ring-2 focus:ring-white/50 text-xs flex-shrink-0"
+                    />
+                  </>
+                )}
+                
+                <select
+                  value={exportFormat}
+                  onChange={(e) => setExportFormat(e.target.value)}
+                  className="bg-white/20 text-white border border-white/30 rounded-xl px-2 sm:px-3 py-2 backdrop-blur-sm focus:ring-2 focus:ring-white/50 text-xs sm:text-sm flex-shrink-0"
+                >
+                  <option value="pdf" className="text-gray-900">PDF</option>
+                  <option value="excel" className="text-gray-900">Excel</option>
+                </select>
+                
+                <button
+                  onClick={exportReport}
+                  disabled={refreshing}
+                  className="bg-white/20 hover:bg-white/30 p-2 sm:p-3 rounded-xl transition-all duration-300 border border-white/30 flex-shrink-0 disabled:opacity-50"
+                  title="ส่งออก"
+                >
+                  <FiDownload className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                </button>
+                
+                <button
+                  onClick={fetchReportData}
+                  disabled={refreshing}
+                  className="bg-white/20 hover:bg-white/30 p-2 sm:p-3 rounded-xl transition-all duration-300 border border-white/30 flex-shrink-0 disabled:opacity-50"
+                >
+                  <FiRefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 text-white ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {/* Desktop Layout (original) */}
+            <div className="hidden lg:flex lg:flex-col lg:items-center lg:justify-between">
+              <div className="flex items-center space-x-4 w-full">
                 <div className="bg-white/20 backdrop-blur-sm p-3 rounded-xl border border-white/30">
                   <FiBarChart className="w-8 h-8 text-white" />
                 </div>
@@ -146,7 +227,7 @@ const UserReports = () => {
                   <p className="text-indigo-100 mt-1 font-medium">วิเคราะห์และติดตามการใช้งานระบบของคุณ</p>
                 </div>
               </div>
-              <div className="flex flex-col lg:flex-row items-start lg:items-center space-y-3 lg:space-y-0 lg:space-x-3 mt-4 lg:mt-0">
+              <div className="flex flex-col lg:flex-row items-start lg:items-center space-y-3 lg:space-y-0 lg:space-x-3 mt-4 lg:mt-0 w-full">
                 <div className="flex items-center space-x-2">
                   <label className="text-white text-sm font-medium">ประเภท:</label>
                   <select
@@ -234,102 +315,23 @@ const UserReports = () => {
           </div>
         ) : (
           <div className="space-y-8">
-            {/* Overview Section */}
-            <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-              <div 
-                className="bg-gradient-to-r from-gray-50 to-gray-100 px-8 py-6 border-b border-gray-200 cursor-pointer"
-                onClick={() => toggleSection('overview')}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="bg-indigo-100 p-3 rounded-xl">
-                      <FiTarget className="w-6 h-6 text-indigo-600" />
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-bold text-gray-800">📊 ภาพรวมการใช้งาน</h2>
-                      <p className="text-gray-600 text-sm">สถิติการใช้งานระบบโดยรวม</p>
-                    </div>
-                  </div>
-                  {expandedSections.overview ? <FiChevronUp /> : <FiChevronDown />}
-                </div>
-              </div>
-
-              {expandedSections.overview && (
-                <div className="p-8">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-2xl p-6 border border-blue-200">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-blue-600">การยืมทั้งหมด</p>
-                          <p className="text-3xl font-bold text-blue-700">{reportData.overview?.total_borrowings || 0}</p>
-                        </div>
-                        <div className="bg-blue-200 p-3 rounded-xl">
-                          <FiPackage className="w-8 h-8 text-blue-600" />
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center text-sm">
-                        <FiArrowUp className="w-4 h-4 text-green-500 mr-1" />
-                        <span className="text-green-600 font-medium">+12%</span>
-                        <span className="text-gray-600 ml-1">จากเดือนก่อน</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-2xl p-6 border border-green-200">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-green-600">คืนตรงเวลา</p>
-                          <p className="text-3xl font-bold text-green-700">{reportData.overview?.on_time_returns || 0}</p>
-                        </div>
-                        <div className="bg-green-200 p-3 rounded-xl">
-                          <FiClock className="w-8 h-8 text-green-600" />
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center text-sm">
-                        <span className="text-green-600 font-medium">
-                          {((reportData.overview?.on_time_returns || 0) / (reportData.overview?.total_borrowings || 1) * 100).toFixed(1)}%
-                        </span>
-                        <span className="text-gray-600 ml-1">ของการยืมทั้งหมด</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-2xl p-6 border border-purple-200">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-purple-600">เครดิตปัจจุบัน</p>
-                          <p className="text-3xl font-bold text-purple-700">{reportData.overview?.current_credit || 0}</p>
-                        </div>
-                        <div className="bg-purple-200 p-3 rounded-xl">
-                          <FiCreditCard className="w-8 h-8 text-purple-600" />
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center text-sm">
-                        <span className="text-purple-600 font-medium">
-                          {reportData.overview?.total_credit_used || 0} ใช้ไปแล้ว
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Borrowing Trends */}
             <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
               <div 
-                className="bg-gradient-to-r from-blue-50 to-indigo-50 px-8 py-6 border-b border-gray-200 cursor-pointer"
+                className="bg-gradient-to-r from-blue-50 to-indigo-50 px-4 sm:px-8 py-4 sm:py-6 border-b border-gray-200 cursor-pointer"
                 onClick={() => toggleSection('borrowing')}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="bg-blue-100 p-3 rounded-xl">
-                      <FiTrendingUp className="w-6 h-6 text-blue-600" />
+                  <div className="flex items-center space-x-2 sm:space-x-3">
+                    <div className="bg-blue-100 p-2 sm:p-3 rounded-xl">
+                      <FiTrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" />
                     </div>
                     <div>
-                      <h2 className="text-xl font-bold text-gray-800">📈 แนวโน้มการยืม-คืน</h2>
-                      <p className="text-gray-600 text-sm">กราฟแสดงพฤติกรรมการใช้งานตามเวลา</p>
+                      <h2 className="text-base sm:text-xl font-bold text-gray-800">📈 แนวโน้มการยืม-คืน</h2>
+                      <p className="text-gray-600 text-xs sm:text-sm hidden sm:block">กราฟแสดงพฤติกรรมการใช้งานตามเวลา</p>
                     </div>
                   </div>
-                  {expandedSections.borrowing ? <FiChevronUp /> : <FiChevronDown />}
+                  {expandedSections.borrowing ? <FiChevronUp className="flex-shrink-0" /> : <FiChevronDown className="flex-shrink-0" />}
                 </div>
               </div>
 
@@ -342,8 +344,13 @@ const UserReports = () => {
                       <ResponsiveContainer width="100%" height={300}>
                         <BarChart data={reportData.borrowing_trends || []}>
                           <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="month" />
-                          <YAxis />
+                          <XAxis 
+                            dataKey="month" 
+                            label={{ value: 'เดือน', position: 'insideBottom', offset: -5, style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                          />
+                          <YAxis 
+                            label={{ value: 'จำนวนรายการ', angle: -90, position: 'insideLeft', style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                          />
                           <Tooltip />
                           <Legend />
                           <Bar dataKey="borrowings" fill="#8884d8" name="การยืม" radius={[8, 8, 0, 0]} />
@@ -425,17 +432,17 @@ const UserReports = () => {
             {/* Credit Management */}
             <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
               <div 
-                className="bg-gradient-to-r from-purple-50 to-pink-50 px-8 py-6 border-b border-gray-200 cursor-pointer"
+                className="bg-gradient-to-r from-purple-50 to-pink-50 px-4 sm:px-8 py-4 sm:py-6 border-b border-gray-200 cursor-pointer"
                 onClick={() => toggleSection('credit')}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="bg-purple-100 p-3 rounded-xl">
-                      <FiCreditCard className="w-6 h-6 text-purple-600" />
+                  <div className="flex items-center space-x-2 sm:space-x-3">
+                    <div className="bg-purple-100 p-2 sm:p-3 rounded-xl">
+                      <FiCreditCard className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
                     </div>
                     <div>
-                      <h2 className="text-xl font-bold text-gray-800">💳 การจัดการเครดิต</h2>
-                      <p className="text-gray-600 text-sm">ประวัติและแนวโน้มการใช้เครดิต (เริ่มนับ 1 ธ.ค. 2568)</p>
+                      <h2 className="text-base sm:text-xl font-bold text-gray-800">💳 การจัดการเครดิต</h2>
+                      <p className="text-gray-600 text-xs sm:text-sm hidden sm:block">ประวัติและแนวโน้มการใช้เครดิต (เริ่มนับ 1 ธ.ค. 2568)</p>
                     </div>
                   </div>
                   {expandedSections.credit ? <FiChevronUp /> : <FiChevronDown />}
@@ -462,8 +469,13 @@ const UserReports = () => {
                       <ResponsiveContainer width="100%" height={300}>
                         <BarChart data={reportData.credit_history || []}>
                           <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="month" />
-                          <YAxis />
+                          <XAxis 
+                            dataKey="month" 
+                            label={{ value: 'เดือน', position: 'insideBottom', offset: -5, style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                          />
+                          <YAxis 
+                            label={{ value: 'จำนวนเครดิต', angle: -90, position: 'insideLeft', style: { fontSize: 12, fontWeight: 600, fill: '#374151' } }}
+                          />
                           <Tooltip />
                           <Legend />
                           <Bar dataKey="balance" fill="#f59e0b" name="เครดิตคงเหลือ" radius={[8, 8, 0, 0]} />
@@ -526,17 +538,17 @@ const UserReports = () => {
             {/* Disbursement Section */}
             <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
               <div 
-                className="bg-gradient-to-r from-orange-50 to-red-50 px-8 py-6 border-b border-gray-200 cursor-pointer"
+                className="bg-gradient-to-r from-orange-50 to-red-50 px-4 sm:px-8 py-4 sm:py-6 border-b border-gray-200 cursor-pointer"
                 onClick={() => toggleSection('disbursement')}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="bg-orange-100 p-3 rounded-xl">
-                      <FiPackage className="w-6 h-6 text-orange-600" />
+                  <div className="flex items-center space-x-2 sm:space-x-3">
+                    <div className="bg-orange-100 p-2 sm:p-3 rounded-xl">
+                      <FiPackage className="w-5 h-5 sm:w-6 sm:h-6 text-orange-600" />
                     </div>
                     <div>
-                      <h2 className="text-xl font-bold text-gray-800">📦 การเบิกจ่ายอุปกรณ์</h2>
-                      <p className="text-gray-600 text-sm">แนวโน้มการเบิกจ่ายอุปกรณ์</p>
+                      <h2 className="text-base sm:text-xl font-bold text-gray-800">📦 การเบิกจ่ายอุปกรณ์</h2>
+                      <p className="text-gray-600 text-xs sm:text-sm hidden sm:block">แนวโน้มการเบิกจ่ายอุปกรณ์</p>
                     </div>
                   </div>
                   {expandedSections.disbursement ? <FiChevronUp /> : <FiChevronDown />}

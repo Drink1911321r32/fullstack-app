@@ -59,9 +59,13 @@ export const getAllDisbursements = async (params = {}) => {
 /**
  * อนุมัติคำขอเบิก (Admin)
  */
-export const approveDisbursement = async (id, notes = '') => {
+export const approveDisbursement = async (id, notes = '', quantity_disbursed = null) => {
   try {
-    const response = await api.put(`/disbursements/${id}/approve`, { notes });
+    const payload = { notes };
+    if (quantity_disbursed !== null && quantity_disbursed !== undefined) {
+      payload.quantity_disbursed = quantity_disbursed;
+    }
+    const response = await api.put(`/disbursements/${id}/approve`, payload);
     return response.data;
   } catch (error) {
     console.error('Error approving disbursement:', error);

@@ -6,7 +6,7 @@ require('dotenv').config();
 const sequelize = new Sequelize(
   process.env.DB_NAME || 'borrow_return_system',
   process.env.DB_USER || 'root',
-  process.env.DB_PASSWORD || '',
+  process.env.DB_PASSWORD || 'dink0125',
   {
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
@@ -37,7 +37,7 @@ const pool = mysql.createPool({
 async function testConnection() {
   try {
     const connection = await pool.getConnection();
-    console.log('✅ ทดสอบการเชื่อมต่อฐานข้อมูล MySQL2 สำเร็จ');
+    // console.log('✅ ทดสอบการเชื่อมต่อฐานข้อมูล MySQL2 สำเร็จ');
     connection.release();
     return true;
   } catch (error) {

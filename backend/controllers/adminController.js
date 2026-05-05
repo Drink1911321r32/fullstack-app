@@ -6,6 +6,9 @@ const dashboardService = require('../services/admin/dashboardService');
 const creditManagementService = require('../services/admin/creditManagementService');
 const reportService = require('../services/admin/reportService');
 const profileImageService = require('../services/admin/profileImageService');
+const { generateAdminReportPDF } = require('../utils/pdfGenerator');
+const { generateAdminReportExcel } = require('../utils/excelGenerator');
+const { groupTrendDataByDateRange } = require('../utils');
 
 /**
  * ดึงข้อมูลผู้ใช้ทั้งหมด (Admin only)
@@ -69,7 +72,8 @@ const createUser = async (req, res) => {
       password,
       first_name,
       last_name,
-      member_type = 'student',
+      user_type = 'member', // admin หรือ member
+      member_type = 'student', // ใช้เมื่อ user_type = member
       student_code,
       credit = 100
     } = req.body;
@@ -82,11 +86,40 @@ const createUser = async (req, res) => {
       });
     }
 
-    // ตรวจสอบ member_type
-    if (!['student', 'teacher', 'staff'].includes(member_type)) {
+    // ตรวจสอบ user_type
+    if (!['admin', 'member'].includes(user_type)) {
       return res.status(400).json({
         success: false,
-        message: 'ประเภทผู้ใช้ไม่ถูกต้อง (student, teacher, staff)'
+        message: 'ประเภทผู้ใช้ระบบไม่ถูกต้อง (admin, member)'
+      });
+    }
+
+    // ตรวจสอบรูปแบบอีเมลตามประเภทผู้ใช้
+    if (user_type === 'admin') {
+      // Admin ต้องใช้ @gmail.com เท่านั้น (ห้ามมีตัวเลข)
+      const adminEmailRegex = /^[a-zA-Z]+(\.[a-zA-Z]+)*@gmail\.com$/;
+      if (!adminEmailRegex.test(email.toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: 'อีเมลของผู้ดูแลระบบต้องเป็น @gmail.com เท่านั้น (ใช้ได้เฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข)'
+        });
+      }
+    } else if (user_type === 'member') {
+      // Member ต้องใช้ @rmuti.ac.th เท่านั้น (ภาษาอังกฤษและจุด ห้ามมีตัวเลข)
+      const memberEmailRegex = /^[a-zA-Z]+(\.[a-zA-Z]+)*@rmuti\.ac\.th$/;
+      if (!memberEmailRegex.test(email.toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: 'อีเมลของสมาชิกต้องเป็น @rmuti.ac.th เท่านั้น (ใช้ได้เฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข)'
+        });
+      }
+    }
+
+    // ถ้าเป็น member ต้องตรวจสอบ member_type
+    if (user_type === 'member' && !['student', 'teacher', 'staff'].includes(member_type)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ประเภทสมาชิกไม่ถูกต้อง (student, teacher, staff)'
       });
     }
 
@@ -98,8 +131,8 @@ const createUser = async (req, res) => {
       });
     }
 
-    // ตรวจสอบรหัสนักศึกษาซ้ำ
-    if (member_type === 'student' && student_code) {
+    // ถ้าเป็น student ตรวจสอบรหัสนักศึกษาซ้ำ
+    if (user_type === 'member' && member_type === 'student' && student_code) {
       if (await userManagementService.checkStudentCodeExists(student_code)) {
         return res.status(409).json({
           success: false,
@@ -108,27 +141,44 @@ const createUser = async (req, res) => {
       }
     }
 
-    // สร้างผู้ใช้ใหม่
-    const memberId = await userManagementService.createNewUser({
-      email,
-      password,
-      first_name,
-      last_name,
-      member_type,
-      student_code,
-      credit
-    });
+    let result;
+    let message;
 
-    res.status(201).json({
-      success: true,
-      message: `สร้าง${member_type === 'student' ? 'นักเรียน' : member_type === 'teacher' ? 'อาจารย์' : 'เจ้าหน้าที่'}สำเร็จ`,
-      data: {
-        member_id: memberId,
+    // สร้าง Admin หรือ Member ตาม user_type
+    if (user_type === 'admin') {
+      result = await userManagementService.createNewAdmin({
         email,
+        password,
+        first_name,
+        last_name
+      });
+      message = 'สร้างผู้ดูแลระบบสำเร็จ';
+    } else {
+      result = await userManagementService.createNewUser({
+        email,
+        password,
         first_name,
         last_name,
         member_type,
-        student_code: member_type === 'student' ? student_code : undefined
+        student_code,
+        credit
+      });
+      message = `สร้าง${member_type === 'student' ? 'นักเรียน' : member_type === 'teacher' ? 'อาจารย์' : 'เจ้าหน้าที่'}สำเร็จ`;
+    }
+
+    res.status(201).json({
+      success: true,
+      message,
+      data: {
+        id: result,
+        email,
+        first_name,
+        last_name,
+        user_type,
+        ...(user_type === 'member' && {
+          member_type,
+          student_code: member_type === 'student' ? student_code : undefined
+        })
       }
     });
   } catch (error) {
@@ -169,21 +219,89 @@ const updateUser = async (req, res) => {
       });
     }
 
+    // Validation
+    if (email !== undefined) {
+      // Member email ต้องเป็น @rmuti.ac.th (ภาษาอังกฤษและจุด ห้ามมีตัวเลข)
+      const memberEmailRegex = /^[a-zA-Z]+(\.[a-zA-Z]+)*@rmuti\.ac\.th$/;
+      if (!memberEmailRegex.test(email.toLowerCase())) {
+        return res.status(400).json({
+          success: false,
+          message: 'อีเมลของสมาชิกต้องเป็น @rmuti.ac.th เท่านั้น (ใช้ได้เฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข)'
+        });
+      }
+    }
+
+    if (first_name !== undefined) {
+      if (first_name.trim().length < 2 || first_name.trim().length > 50) {
+        return res.status(400).json({
+          success: false,
+          message: 'ชื่อต้องมีความยาว 2-50 ตัวอักษร'
+        });
+      }
+      if (!/^[ก-๙]+$/.test(first_name.trim())) {
+        return res.status(400).json({
+          success: false,
+          message: 'ชื่อต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ'
+        });
+      }
+    }
+
+    if (last_name !== undefined) {
+      if (last_name.trim().length < 2 || last_name.trim().length > 50) {
+        return res.status(400).json({
+          success: false,
+          message: 'นามสกุลต้องมีความยาว 2-50 ตัวอักษร'
+        });
+      }
+      if (!/^[ก-๙]+$/.test(last_name.trim())) {
+        return res.status(400).json({
+          success: false,
+          message: 'นามสกุลต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ'
+        });
+      }
+    }
+
+    if (password !== undefined && password !== '') {
+      if (password.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร'
+        });
+      }
+      const passwordRegex = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/;
+      if (!passwordRegex.test(password)) {
+        return res.status(400).json({
+          success: false,
+          message: 'รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น'
+        });
+      }
+    }
+
+    if (credit !== undefined) {
+      const creditNum = Number(credit);
+      if (isNaN(creditNum) || creditNum < -10000 || creditNum > 10000) {
+        return res.status(400).json({
+          success: false,
+          message: 'เครดิตต้องเป็นตัวเลขระหว่าง -10,000 ถึง 10,000'
+        });
+      }
+    }
+
     // สร้าง query แบบ dynamic
     const updateFields = [];
     const updateValues = [];
 
     if (email !== undefined) {
       updateFields.push('email = ?');
-      updateValues.push(email);
+      updateValues.push(email.toLowerCase().trim());
     }
     if (first_name !== undefined) {
       updateFields.push('first_name = ?');
-      updateValues.push(first_name);
+      updateValues.push(first_name.trim());
     }
     if (last_name !== undefined) {
       updateFields.push('last_name = ?');
-      updateValues.push(last_name);
+      updateValues.push(last_name.trim());
     }
     if (credit !== undefined) {
       updateFields.push('credit = ?');
@@ -321,13 +439,16 @@ const activateUser = async (req, res) => {
 /**
  * ลบผู้ใช้
  */
+/**
+ * Soft Delete - ปิดการใช้งานผู้ใช้ (ไม่ลบจริง)
+ */
 const deleteUser = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    // ตรวจสอบว่าผู้ใช้มีอยู่จริง
+    // ตรวจสอบว่าผู้ใช้มีอยู่จริงและยังไม่ถูกลบ
     const [existingUser] = await pool.query(
-      'SELECT member_id, first_name, last_name, email FROM members WHERE member_id = ?',
+      'SELECT member_id, first_name, last_name, email, deleted_at FROM members WHERE member_id = ?',
       [userId]
     );
 
@@ -335,6 +456,14 @@ const deleteUser = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'ไม่พบข้อมูลผู้ใช้'
+      });
+    }
+
+    // ตรวจสอบว่าถูกลบไปแล้วหรือยัง
+    if (existingUser[0].deleted_at) {
+      return res.status(400).json({
+        success: false,
+        message: 'ผู้ใช้นี้ถูกลบไปแล้ว'
       });
     }
 
@@ -355,38 +484,114 @@ const deleteUser = async (req, res) => {
       });
     }
 
-    // Hard Delete - ลบผู้ใช้ออกจากระบบ
-    // ลบข้อมูล student ก่อน (ถ้ามี) เพื่อหลีกเลี่ยง foreign key constraint
+    // Soft Delete - ทำเครื่องหมายว่าถูกลบ (ไม่ลบจริง)
     await pool.query(
-      'DELETE FROM students WHERE member_id = ?',
-      [userId]
-    );
-
-    // ลบผู้ใช้
-    await pool.query(
-      'DELETE FROM members WHERE member_id = ?',
+      `UPDATE members 
+       SET deleted_at = NOW(), is_active = 0, updated_at = NOW() 
+       WHERE member_id = ?`,
       [userId]
     );
 
     res.json({
       success: true,
-      message: `ลบบัญชี "${existingUser[0].email}" สำเร็จ`,
-      action: 'deleted'
+      message: `ปิดการใช้งานบัญชี "${existingUser[0].email}" สำเร็จ (สามารถกู้คืนได้)`,
+      action: 'soft_deleted'
     });
   } catch (error) {
-    console.error('Error deleting user:', error);
-
-    // ถ้า error เพราะ FOREIGN KEY CONSTRAINT
-    if (error.code === 'ER_ROW_IS_REFERENCED_2') {
-      return res.status(400).json({
-        success: false,
-        message: 'ไม่สามารถลบผู้ใช้ได้ เนื่องจากมีข้อมูลที่เกี่ยวข้องในระบบ กรุณาปิดการใช้งานแทน'
-      });
-    }
-
+    console.error('Error soft deleting user:', error);
     res.status(500).json({
       success: false,
       message: 'เกิดข้อผิดพลาดในการลบผู้ใช้',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * กู้คืนผู้ใช้ที่ถูก Soft Delete
+ */
+const restoreUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    // ตรวจสอบว่าผู้ใช้มีอยู่จริงและถูกลบแล้ว
+    const [existingUser] = await pool.query(
+      'SELECT member_id, first_name, last_name, email, deleted_at FROM members WHERE member_id = ?',
+      [userId]
+    );
+
+    if (existingUser.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'ไม่พบข้อมูลผู้ใช้'
+      });
+    }
+
+    // ตรวจสอบว่าถูกลบหรือยัง
+    if (!existingUser[0].deleted_at) {
+      return res.status(400).json({
+        success: false,
+        message: 'ผู้ใช้นี้ยังไม่ได้ถูกลบ'
+      });
+    }
+
+    // กู้คืนผู้ใช้
+    await pool.query(
+      `UPDATE members 
+       SET deleted_at = NULL, is_active = 1, status = 'active', updated_at = NOW() 
+       WHERE member_id = ?`,
+      [userId]
+    );
+
+    res.json({
+      success: true,
+      message: `กู้คืนบัญชี "${existingUser[0].email}" สำเร็จ`,
+      action: 'restored'
+    });
+  } catch (error) {
+    console.error('Error restoring user:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการกู้คืนผู้ใช้',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * ดึงรายการผู้ใช้ที่ถูกลบ (Soft Deleted)
+ */
+const getDeletedUsers = async (req, res) => {
+  try {
+    const [deletedUsers] = await pool.query(`
+      SELECT 
+        m.member_id,
+        m.email,
+        m.first_name,
+        m.last_name,
+        m.member_type,
+        m.credit,
+        m.deleted_at,
+        s.student_code,
+        COUNT(DISTINCT bt.transaction_id) as total_borrowed
+      FROM members m
+      LEFT JOIN students s ON m.member_id = s.member_id
+      LEFT JOIN borrowing_transactions bt ON m.member_id = bt.member_id
+      WHERE m.deleted_at IS NOT NULL
+      GROUP BY m.member_id
+      ORDER BY m.deleted_at DESC
+    `);
+
+    res.json({
+      success: true,
+      data: deletedUsers,
+      total: deletedUsers.length
+    });
+  } catch (error) {
+    console.error('Error fetching deleted users:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการดึงข้อมูลผู้ใช้ที่ถูกลบ',
       error: error.message
     });
   }
@@ -876,6 +1081,7 @@ const getReportsStats = async (req, res) => {
       else if (dateRange === '1year') daysBack = 365;
       
       endDate = new Date();
+      endDate.setDate(endDate.getDate() + 1); // เพิ่ม 1 วันเพื่อรวมวันนี้
       startDate = new Date();
       startDate.setDate(startDate.getDate() - daysBack);
       
@@ -930,23 +1136,40 @@ const getReportsStats = async (req, res) => {
     `);
 
     // ========== Borrowing Trends (รายวัน) ==========
-    // สร้างตารางวันที่ทั้งหมดตั้งแต่ 1 ธันวาคม 2024 จนถึงปัจจุบัน
+    console.log('📅 Date Range for Borrowing Trends:', { startDate, endDate });
+    
+    // ตรวจสอบข้อมูลจริงในตาราง
+    const [rawBorrowingCheck] = await pool.query(`
+      SELECT 
+        DATE(borrow_date) as date,
+        COUNT(*) as count,
+        status
+      FROM borrowing_transactions
+      WHERE borrow_date >= ? AND borrow_date < ?
+      GROUP BY DATE(borrow_date), status
+      ORDER BY date DESC
+      LIMIT 5
+    `, [startDate, endDate]);
+    console.log('🔍 Raw Borrowing Data Sample:', rawBorrowingCheck);
+    
+    // สร้างตารางวันที่ตามช่วงที่เลือก
     const [borrowingTrends] = await pool.query(`
       WITH RECURSIVE date_range AS (
         SELECT ? as date
         UNION ALL
         SELECT DATE_ADD(date, INTERVAL 1 DAY)
         FROM date_range
-        WHERE date < CURDATE()
+        WHERE date < ?
       ),
       borrowing_counts AS (
         SELECT 
-          DATE(COALESCE(approval_date, borrow_date)) as date,
+          DATE(borrow_date) as date,
           COUNT(*) as borrowings
         FROM borrowing_transactions
-        WHERE status IN ('Approved', 'Borrowed', 'Completed')
-          AND COALESCE(approval_date, borrow_date) >= ?
-        GROUP BY DATE(COALESCE(approval_date, borrow_date))
+        WHERE status IN ('Approved', 'Borrowed', 'Completed', 'Returned')
+          AND borrow_date >= ?
+          AND borrow_date < ?
+        GROUP BY DATE(borrow_date)
       ),
       return_counts AS (
         SELECT 
@@ -954,6 +1177,7 @@ const getReportsStats = async (req, res) => {
           COUNT(*) as returns
         FROM return_transactions
         WHERE actual_return_date >= ?
+          AND actual_return_date < ?
         GROUP BY DATE(actual_return_date)
       ),
       overdue_counts AS (
@@ -964,7 +1188,8 @@ const getReportsStats = async (req, res) => {
         LEFT JOIN return_transactions rt ON bt.transaction_id = rt.borrowing_id
         WHERE bt.expected_return_date < COALESCE(rt.actual_return_date, CURDATE())
           AND bt.expected_return_date >= ?
-          AND bt.status IN ('Borrowed', 'Completed')
+          AND bt.expected_return_date < ?
+          AND bt.status IN ('Borrowed', 'Approved', 'Completed')
         GROUP BY DATE(bt.expected_return_date)
       )
       SELECT 
@@ -977,7 +1202,13 @@ const getReportsStats = async (req, res) => {
       LEFT JOIN return_counts rc ON dr.date = rc.date
       LEFT JOIN overdue_counts oc ON dr.date = oc.date
       ORDER BY dr.date ASC
-    `, [startDate, startDate, startDate, startDate]);
+    `, [startDate, endDate, startDate, endDate, startDate, endDate, startDate, endDate]);
+
+    console.log('📊 Borrowing Trends Query Result:', {
+      count: borrowingTrends.length,
+      dateRange: `${startDate} to ${endDate}`,
+      sample: borrowingTrends.slice(0, 3)
+    });
 
     // ========== Disbursement Trends (รายวัน) ==========
     const [disbursementTrends] = await pool.query(`
@@ -986,7 +1217,7 @@ const getReportsStats = async (req, res) => {
         UNION ALL
         SELECT DATE_ADD(date, INTERVAL 1 DAY)
         FROM date_range
-        WHERE date < CURDATE()
+        WHERE date < ?
       ),
       disbursement_counts AS (
         SELECT 
@@ -996,7 +1227,7 @@ const getReportsStats = async (req, res) => {
           SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) as approved,
           SUM(CASE WHEN status = 'Disbursed' THEN 1 ELSE 0 END) as completed
         FROM disbursement_transactions
-        WHERE request_date >= ?
+        WHERE request_date >= ? AND request_date < ?
         GROUP BY DATE(request_date)
       )
       SELECT 
@@ -1008,7 +1239,7 @@ const getReportsStats = async (req, res) => {
       FROM date_range dr
       LEFT JOIN disbursement_counts dc ON dr.date = dc.date
       ORDER BY dr.date ASC
-    `, [startDate, startDate]);
+    `, [startDate, endDate, startDate, endDate]);
 
     // ========== Equipment Usage by Type (10 อันดับ) ==========
     const [equipmentUsage] = await pool.query(`
@@ -1156,88 +1387,79 @@ const getReportsStats = async (req, res) => {
       LIMIT 10
     `, [daysBack]);
 
-    // ========== Credit Analysis (รายวัน/รายเดือน/รายปี) ==========
+    // ========== Credit Analysis (รายวัน/รายเดือน/รายปี) - Filter by date range ==========
     let creditQuery;
-    let creditGroupBy;
-    let creditOrderBy;
-
+    
     if (creditPeriod === 'daily') {
       creditQuery = `
         SELECT 
-          summary.period,
-          summary.earned,
-          summary.spent,
-          ct.balance_after as balance
-        FROM (
-          SELECT 
-            DATE(ct.created_at) as period,
-            SUM(CASE 
-              WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
-              THEN ct.amount 
-              ELSE 0 
-            END) as earned,
-            SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
-            MAX(ct.created_at) as latest_time
-          FROM credit_transactions ct
-          WHERE ct.created_at >= ?
-          GROUP BY DATE(ct.created_at)
-        ) summary
-        JOIN credit_transactions ct ON DATE(ct.created_at) = summary.period AND ct.created_at = summary.latest_time
-        ORDER BY summary.period ASC
+          DATE(ct.created_at) as period,
+          SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) as earned,
+          SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
+          (SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) - SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END)) as balance
+        FROM credit_transactions ct
+        WHERE ct.created_at >= ? AND ct.created_at < ?
+        GROUP BY DATE(ct.created_at)
+        ORDER BY period ASC
       `;
     } else if (creditPeriod === 'monthly') {
       creditQuery = `
         SELECT 
-          summary.period,
-          summary.sortKey,
-          summary.earned,
-          summary.spent,
-          ct.balance_after as balance
-        FROM (
-          SELECT 
-            DATE_FORMAT(ct.created_at, '%b %Y') as period,
-            DATE_FORMAT(ct.created_at, '%Y-%m') as sortKey,
-            SUM(CASE 
-              WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
-              THEN ct.amount 
-              ELSE 0 
-            END) as earned,
-            SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
-            MAX(ct.created_at) as latest_time
-          FROM credit_transactions ct
-          WHERE ct.created_at >= ?
-          GROUP BY DATE_FORMAT(ct.created_at, '%Y-%m'), DATE_FORMAT(ct.created_at, '%b %Y')
-        ) summary
-        JOIN credit_transactions ct ON DATE_FORMAT(ct.created_at, '%Y-%m') = summary.sortKey AND ct.created_at = summary.latest_time
-        ORDER BY summary.sortKey ASC
+          DATE_FORMAT(ct.created_at, '%Y-%m') as period,
+          SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) as earned,
+          SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
+          (SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) - SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END)) as balance
+        FROM credit_transactions ct
+        WHERE ct.created_at >= ? AND ct.created_at < ?
+        GROUP BY DATE_FORMAT(ct.created_at, '%Y-%m')
+        ORDER BY period ASC
       `;
     } else if (creditPeriod === 'yearly') {
       creditQuery = `
         SELECT 
-          summary.period,
-          summary.earned,
-          summary.spent,
-          ct.balance_after as balance
-        FROM (
-          SELECT 
-            YEAR(ct.created_at) as period,
-            SUM(CASE 
-              WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
-              THEN ct.amount 
-              ELSE 0 
-            END) as earned,
-            SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
-            MAX(ct.created_at) as latest_time
-          FROM credit_transactions ct
-          WHERE ct.created_at >= ?
-          GROUP BY YEAR(ct.created_at)
-        ) summary
-        JOIN credit_transactions ct ON YEAR(ct.created_at) = summary.period AND ct.created_at = summary.latest_time
-        ORDER BY summary.period ASC
+          YEAR(ct.created_at) as period,
+          SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) as earned,
+          SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END) as spent,
+          (SUM(CASE 
+            WHEN ct.transaction_type IN ('return', 'refund') AND ct.amount > 0 
+            THEN ct.amount 
+            ELSE 0 
+          END) - SUM(CASE WHEN ct.amount < 0 THEN ABS(ct.amount) ELSE 0 END)) as balance
+        FROM credit_transactions ct
+        WHERE ct.created_at >= ? AND ct.created_at < ?
+        GROUP BY YEAR(ct.created_at)
+        ORDER BY period ASC
       `;
     }
 
-    const [creditAnalysis] = await pool.query(creditQuery, [startDate]);
+    const [creditAnalysis] = await pool.query(creditQuery, [startDate, endDate]);
+
+    console.log('💰 Credit Analysis Query Result:', {
+      count: creditAnalysis.length,
+      creditPeriod,
+      dateRange: `${startDate} to ${endDate}`,
+      sample: creditAnalysis.slice(0, 3)
+    });
 
     // ========== Top Equipment ==========
     const [topEquipment] = await pool.query(`
@@ -1296,19 +1518,19 @@ const getReportsStats = async (req, res) => {
         creditUsage: creditUsage || 0,
         totalDisbursements: parseInt(overviewStats[0].totalDisbursements) || 0
       },
-      borrowingTrends: borrowingTrends.map(row => ({
+      borrowingTrends: groupTrendDataByDateRange(borrowingTrends.map(row => ({
         date: row.date instanceof Date ? row.date.toISOString().split('T')[0] : row.date,
         borrowings: parseInt(row.borrowings) || 0,
         returns: parseInt(row.returns) || 0,
         overdue: parseInt(row.overdue) || 0
-      })),
-      disbursementTrends: disbursementTrends.map(row => ({
+      })), dateRange),
+      disbursementTrends: groupTrendDataByDateRange(disbursementTrends.map(row => ({
         date: row.date instanceof Date ? row.date.toISOString().split('T')[0] : row.date,
         total: parseInt(row.total) || 0,
         pending: parseInt(row.pending) || 0,
         approved: parseInt(row.approved) || 0,
         completed: parseInt(row.completed) || 0
-      })),
+      })), dateRange),
       equipmentUsage: equipmentUsageWithTop10,
       disbursementUsage: disbursementUsageWithTop10,
       userActivity: userActivity.map(row => ({
@@ -1351,14 +1573,73 @@ const getReportsStats = async (req, res) => {
   }
 };
 
+const getDateLabelForExport = (dateRange, customStartDate, customEndDate) => {
+  if (customStartDate && customEndDate) {
+    return `${customStartDate} ถึง ${customEndDate}`;
+  }
+
+  const labels = {
+    '7days': '7 วันล่าสุด',
+    '30days': '30 วันล่าสุด',
+    '3months': '3 เดือนล่าสุด',
+    '1year': '1 ปีล่าสุด'
+  };
+
+  return labels[dateRange] || dateRange;
+};
+
+const getReportsStatsDataForExport = async (query) => {
+  let successPayload = null;
+  let errorPayload = null;
+
+  const mockReq = { query };
+  const mockRes = {
+    json: (payload) => {
+      successPayload = payload;
+      return payload;
+    },
+    status: () => ({
+      json: (payload) => {
+        errorPayload = payload;
+        return payload;
+      }
+    })
+  };
+
+  await getReportsStats(mockReq, mockRes);
+
+  if (!successPayload || !successPayload.success || !successPayload.data) {
+    throw new Error(errorPayload?.message || 'ไม่สามารถดึงข้อมูลรายงานสำหรับ export ได้');
+  }
+
+  return successPayload.data;
+};
+
 /**
  * Export รายงาน PDF
  */
 const exportReportPDF = async (req, res) => {
   try {
-    const { dateRange = '30days', startDate: customStartDate, endDate: customEndDate } = req.query;
+    const {
+      dateRange = '30days',
+      startDate: customStartDate,
+      endDate: customEndDate,
+      equipmentPeriod = 'all',
+      creditPeriod = 'monthly',
+      disbursementPeriod = 'all'
+    } = req.query;
 
-    const pdfBuffer = await reportService.generatePDFReport(dateRange, customStartDate, customEndDate);
+    const reportData = await getReportsStatsDataForExport({
+      dateRange,
+      startDate: customStartDate,
+      endDate: customEndDate,
+      equipmentPeriod,
+      creditPeriod,
+      disbursementPeriod
+    });
+
+    const dateLabel = getDateLabelForExport(dateRange, customStartDate, customEndDate);
+    const pdfBuffer = await generateAdminReportPDF(reportData, dateLabel);
 
     const filename = `admin-report-${dateRange || 'custom'}-${Date.now()}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
@@ -1379,9 +1660,26 @@ const exportReportPDF = async (req, res) => {
  */
 const exportReportExcel = async (req, res) => {
   try {
-    const { dateRange = '30days', startDate: customStartDate, endDate: customEndDate } = req.query;
+    const {
+      dateRange = '30days',
+      startDate: customStartDate,
+      endDate: customEndDate,
+      equipmentPeriod = 'all',
+      creditPeriod = 'monthly',
+      disbursementPeriod = 'all'
+    } = req.query;
 
-    const excelBuffer = await reportService.generateExcelReport(dateRange, customStartDate, customEndDate);
+    const reportData = await getReportsStatsDataForExport({
+      dateRange,
+      startDate: customStartDate,
+      endDate: customEndDate,
+      equipmentPeriod,
+      creditPeriod,
+      disbursementPeriod
+    });
+
+    const dateLabel = getDateLabelForExport(dateRange, customStartDate, customEndDate);
+    const excelBuffer = await generateAdminReportExcel(reportData, dateLabel);
 
     const filename = `admin-report-${dateRange || 'custom'}-${Date.now()}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1413,6 +1711,7 @@ const getReportsData = async (dateRange, customStartDate = null, customEndDate =
   } else {
     // ใช้ preset date range
     endDate = new Date();
+    endDate.setDate(endDate.getDate() + 1); // เพิ่ม 1 วันเพื่อรวมวันนี้
 
     switch (dateRange) {
       case '7days':
@@ -1623,6 +1922,341 @@ const invalidateDashboardCache = () => {
   dashboardService.invalidateDashboardCache();
 };
 
+/**
+ * ========================
+ * ADMIN PROFILE MANAGEMENT
+ * ========================
+ */
+
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+
+// กำหนด storage สำหรับ admin profile images
+const adminProfileStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    // ใช้ absolute path ที่ nginx serve
+    const uploadDir = '/var/www/cbb/uploads/profiles';
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'admin-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+// File filter สำหรับรูปภาพเท่านั้น - รองรับทุกประเภทไฟล์รูปภาพ
+const imageFileFilter = (req, file, cb) => {
+  const allowedTypes = /jpeg|jpg|png|gif|webp|bmp|tiff|tif|svg|heic|heif|avif/;
+  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+  const mimetype = /image\/.*/i.test(file.mimetype);
+
+  if (mimetype && extname) {
+    return cb(null, true);
+  } else {
+    cb(new Error('รองรับเฉพาะไฟล์รูปภาพ (JPEG, PNG, GIF, WebP, BMP, TIFF, SVG, HEIC, HEIF, AVIF)'));
+  }
+};
+
+// Multer upload middleware สำหรับ admin
+const uploadAdminProfileImage = multer({
+  storage: adminProfileStorage,
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB
+  fileFilter: imageFileFilter
+}).single('profile_image');
+
+/**
+ * @desc    ดึงข้อมูลโปรไฟล์ของ Admin
+ * @route   GET /api/admin/profile
+ * @access  Admin only
+ */
+const getAdminProfile = async (req, res) => {
+  try {
+    const adminId = req.user.admin_id;
+
+    const [admins] = await pool.query(
+      'SELECT admin_id, email, first_name, last_name, status, profile_image, created_at, updated_at FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    if (admins.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'ไม่พบข้อมูล Admin'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: admins[0]
+    });
+  } catch (error) {
+    console.error('Error fetching admin profile:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการดึงข้อมูลโปรไฟล์',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * @desc    อัปเดทข้อมูลโปรไฟล์ของ Admin
+ * @route   PUT /api/admin/profile
+ * @access  Admin only
+ */
+const updateAdminProfile = async (req, res) => {
+  try {
+    const adminId = req.user.admin_id;
+    const { first_name, last_name, email } = req.body;
+
+    // ตรวจสอบ email ซ้ำ (ถ้ามีการเปลี่ยน)
+    if (email) {
+      const [existing] = await pool.query(
+        'SELECT admin_id FROM admins WHERE email = ? AND admin_id != ?',
+        [email, adminId]
+      );
+
+      if (existing.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'อีเมลนี้ถูกใช้งานแล้ว'
+        });
+      }
+    }
+
+    // อัปเดทข้อมูล
+    const updateFields = [];
+    const updateValues = [];
+
+    if (first_name) {
+      updateFields.push('first_name = ?');
+      updateValues.push(first_name);
+    }
+    if (last_name) {
+      updateFields.push('last_name = ?');
+      updateValues.push(last_name);
+    }
+    if (email) {
+      updateFields.push('email = ?');
+      updateValues.push(email);
+    }
+
+    if (updateFields.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'ไม่มีข้อมูลที่ต้องการอัปเดท'
+      });
+    }
+
+    updateValues.push(adminId);
+
+    await pool.query(
+      `UPDATE admins SET ${updateFields.join(', ')}, updated_at = NOW() WHERE admin_id = ?`,
+      updateValues
+    );
+
+    // ดึงข้อมูลที่อัปเดทแล้ว
+    const [updatedAdmins] = await pool.query(
+      'SELECT admin_id, email, first_name, last_name, status, profile_image, created_at, updated_at FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    res.json({
+      success: true,
+      message: 'อัปเดทข้อมูลโปรไฟล์สำเร็จ',
+      data: updatedAdmins[0]
+    });
+  } catch (error) {
+    console.error('Error updating admin profile:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการอัปเดทข้อมูล',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * @desc    อัปโหลด/อัปเดทรูปโปรไฟล์ของ Admin
+ * @route   POST /api/admin/profile/image
+ * @access  Admin only
+ */
+const updateAdminProfileImage = async (req, res) => {
+  try {
+    const adminId = req.user.admin_id;
+    // console.log('=== updateAdminProfileImage DEBUG ===');
+    // console.log('req.user:', JSON.stringify(req.user, null, 2));
+    // console.log('adminId:', adminId);
+    // console.log('req.file:', req.file ? req.file.filename : 'NO FILE');
+
+    if (!adminId) {
+      // console.log('ERROR: adminId is undefined or null');
+      return res.status(401).json({
+        success: false,
+        message: 'ไม่พบข้อมูล admin_id'
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณาเลือกไฟล์รูปภาพ'
+      });
+    }
+
+    // ดึงข้อมูล admin เดิม
+    const [admins] = await pool.query(
+      'SELECT profile_image FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    // console.log('Query result - admins found:', admins.length);
+
+    if (admins.length === 0) {
+      // console.log('ERROR: Admin not found in database');
+      // ลบไฟล์ที่อัปโหลด
+      if (fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(404).json({
+        success: false,
+        message: 'ไม่พบข้อมูล Admin'
+      });
+    }
+
+    // ลบรูปเดิม (ถ้ามี)
+    if (admins[0].profile_image) {
+      // ใช้ absolute path เพราะไฟล์เก็บที่ /var/www/cbb/uploads/
+      const oldImagePath = `/var/www/cbb${admins[0].profile_image}`;
+      if (fs.existsSync(oldImagePath)) {
+        try {
+          fs.unlinkSync(oldImagePath);
+          // console.log('Deleted old admin profile image:', oldImagePath);
+        } catch (err) {
+          console.error('Error deleting old image:', err);
+        }
+      }
+    }
+
+    // บันทึก path ของรูปใหม่
+    const imagePath = `/uploads/profiles/${req.file.filename}`;
+    
+    await pool.query(
+      'UPDATE admins SET profile_image = ?, updated_at = NOW() WHERE admin_id = ?',
+      [imagePath, adminId]
+    );
+
+    // ดึงข้อมูลที่อัปเดทแล้ว
+    const [updatedAdmins] = await pool.query(
+      'SELECT admin_id, email, first_name, last_name, status, profile_image, created_at, updated_at FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    // console.log('Successfully updated admin profile image');
+
+    res.json({
+      success: true,
+      message: 'อัปโหลดรูปโปรไฟล์สำเร็จ',
+      data: updatedAdmins[0]
+    });
+  } catch (error) {
+    console.error('=== ERROR uploading admin profile image ===');
+    console.error('Error:', error);
+    console.error('Error message:', error.message);
+    console.error('Error stack:', error.stack);
+    
+    // ลบไฟล์ที่อัปโหลด (ถ้ามีข้อผิดพลาด)
+    if (req.file && req.file.path) {
+      try {
+        if (fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+          // console.log('Deleted uploaded file due to error:', req.file.path);
+        }
+      } catch (err) {
+        console.error('Error deleting uploaded file:', err);
+      }
+    }
+
+    res.status(500).json({
+      success: false,
+      message: error.message || 'เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * @desc    ลบรูปโปรไฟล์ของ Admin
+ * @route   DELETE /api/admin/profile/image
+ * @access  Admin only
+ */
+const deleteAdminProfileImage = async (req, res) => {
+  try {
+    const adminId = req.user.admin_id;
+
+    // ดึงข้อมูล admin
+    const [admins] = await pool.query(
+      'SELECT profile_image FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    if (admins.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'ไม่พบข้อมูล Admin'
+      });
+    }
+
+    if (!admins[0].profile_image) {
+      return res.status(400).json({
+        success: false,
+        message: 'ไม่มีรูปโปรไฟล์ให้ลบ'
+      });
+    }
+
+    // ลบไฟล์รูปภาพ
+    // ใช้ absolute path เพราะไฟล์เก็บที่ /var/www/cbb/uploads/
+    const imagePath = `/var/www/cbb${admins[0].profile_image}`;
+    if (fs.existsSync(imagePath)) {
+      try {
+        fs.unlinkSync(imagePath);
+        // console.log('Deleted admin profile image:', imagePath);
+      } catch (err) {
+        console.error('Error deleting image file:', err);
+      }
+    }
+
+    // อัปเดทฐานข้อมูล
+    await pool.query(
+      'UPDATE admins SET profile_image = NULL, updated_at = NOW() WHERE admin_id = ?',
+      [adminId]
+    );
+
+    // ดึงข้อมูลที่อัปเดทแล้ว
+    const [updatedAdmins] = await pool.query(
+      'SELECT admin_id, email, first_name, last_name, status, profile_image, created_at, updated_at FROM admins WHERE admin_id = ?',
+      [adminId]
+    );
+
+    res.json({
+      success: true,
+      message: 'ลบรูปโปรไฟล์สำเร็จ',
+      data: updatedAdmins[0]
+    });
+  } catch (error) {
+    console.error('Error deleting admin profile image:', error);
+    res.status(500).json({
+      success: false,
+      message: 'เกิดข้อผิดพลาดในการลบรูปภาพ',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getAllUsers,
   getUserById,
@@ -1631,6 +2265,8 @@ module.exports = {
   suspendUser,
   activateUser,
   deleteUser,
+  restoreUser,
+  getDeletedUsers,
   toggleUserStatus,
   getUserStats,
   getDashboardStats,
@@ -1644,6 +2280,12 @@ module.exports = {
   deleteUserProfileImage,
   exportReportPDF,
   exportReportExcel,
-  invalidateDashboardCache
+  invalidateDashboardCache,
+  // Admin Profile Management
+  getAdminProfile,
+  updateAdminProfile,
+  uploadAdminProfileImage,
+  updateAdminProfileImage,
+  deleteAdminProfileImage
 };
 

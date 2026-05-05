@@ -5,7 +5,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import './App.css';
 
 // นำเข้าคอมโพเนนต์พื้นฐาน
-import Welcome from './components/Welcome';
+import Welcome from './components';
 import Login from './components/Login';
 import Register from './components/Register';
 import About from './components/About';
@@ -55,11 +55,13 @@ function App() {
       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <div className="App">
           <Routes>
-            {/* หน้าหลักจะเปลี่ยนเส้นทางไปยังหน้า Welcome */}
-            <Route path="/" element={<Navigate to="/welcome" replace />} />
+            {/* หน้าหลัก */}
+            <Route path="/" element={<Welcome />} />
+            
+            {/* Redirect /welcome ไปยัง / เพื่อ backward compatibility */}
+            <Route path="/welcome" element={<Navigate to="/" replace />} />
             
             {/* หน้าสาธารณะที่ทุกคนเข้าถึงได้ */}
-            <Route path="/welcome" element={<Welcome />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/about" element={<About />} />
@@ -118,7 +120,7 @@ function App() {
                   <h1 className="text-6xl font-bold text-indigo-600">404</h1>
                   <p className="text-2xl font-medium text-gray-600 mt-4">ไม่พบหน้าที่คุณต้องการ</p>
                   <div className="mt-8">
-                    <a href="/welcome" className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">
+                    <a href="/" className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">
                       กลับสู่หน้าหลัก
                     </a>
                   </div>
@@ -129,15 +131,16 @@ function App() {
         </div>
         <ToastContainer 
           position="top-right" 
-          autoClose={3000}
+          autoClose={false}
           hideProgressBar={false}
           newestOnTop={true}
-          closeOnClick
+          closeOnClick={false}
           rtl={false}
           pauseOnFocusLoss
           draggable
           pauseOnHover
           theme="light"
+          closeButton={true}
           style={{ zIndex: 9999 }}
         />
       </Router>

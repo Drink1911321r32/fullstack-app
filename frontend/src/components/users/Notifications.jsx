@@ -101,12 +101,23 @@ const Notifications = () => {
   // ลบการแจ้งเตือน
   const handleDeleteNotifications = async (notificationIds) => {
     try {
-      // ลบทีละรายการแต่ไม่แสดง toast ในแต่ละครั้ง
-      await Promise.all(notificationIds.map(id => deleteNotification(id)));
+      // ลบทีละรายการแบบ silent (ไม่แสดง toast)
+      const results = await Promise.allSettled(notificationIds.map(id => deleteNotification(id, true)));
+      
+      // นับจำนวนที่ลบสำเร็จ (รวม 404 ที่ถือว่าลบสำเร็จแล้ว)
+      const successCount = results.filter(r => r.status === 'fulfilled').length;
+      const failedCount = results.filter(r => r.status === 'rejected').length;
+      
       setSelectedNotifications([]);
-      // แจ้งเตือนแค่ครั้งเดียวหลังลบเสร็จทั้งหมด
-      const count = notificationIds.length;
-      toast.success(`ลบการแจ้งเตือน ${count} รายการเรียบร้อยแล้ว`);
+      
+      // แจ้งเตือนผลลัพธ์
+      if (failedCount === 0) {
+        toast.success(`ลบการแจ้งเตือนสำเร็จ ${successCount} รายการ`);
+      } else if (successCount > 0) {
+        toast.warning(`ลบสำเร็จ ${successCount} รายการ, ล้มเหลว ${failedCount} รายการ`);
+      } else {
+        toast.error('เกิดข้อผิดพลาดในการลบการแจ้งเตือนทั้งหมด');
+      }
     } catch (error) {
       console.error('Error deleting notifications:', error);
       toast.error('เกิดข้อผิดพลาดในการลบการแจ้งเตือน');
@@ -213,26 +224,38 @@ const Notifications = () => {
 
   // จัดรูปแบบวันที่
   const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diff = now - date;
+    if (!dateString || dateString === 'undefined' || dateString === 'null') return 'เมื่อสักครู่';
     
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
+    try {
+      const date = new Date(dateString);
+      
+      // ตรวจสอบว่าเป็นวันที่ที่ถูกต้องหรือไม่
+      if (isNaN(date.getTime())) {
+        return 'เมื่อสักครู่';
+      }
+      
+      const now = new Date();
+      const diff = now - date;
+      
+      const minutes = Math.floor(diff / 60000);
+      const hours = Math.floor(diff / 3600000);
     
-    if (minutes < 1) return 'เมื่อสักครู่';
-    if (minutes < 60) return `${minutes} นาทีที่แล้ว`;
-    if (hours < 24) return `${hours} ชั่วโมงที่แล้ว`;
-    if (days < 7) return `${days} วันที่แล้ว`;
-    
-    return date.toLocaleDateString('th-TH', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+      // แสดงเวลาสัมพันธ์เฉพาะ notification ใหม่ๆ (ภายใน 24 ชั่วโมง)
+      if (minutes < 1) return 'เมื่อสักครู่';
+      if (minutes < 60) return `${minutes} นาทีที่แล้ว`;
+      if (hours < 24) return `${hours} ชั่วโมงที่แล้ว`;
+      
+      // แสดงวันที่และเวลาเต็มสำหรับ notification ที่เกิน 24 ชั่วโมง
+      return date.toLocaleDateString('th-TH', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (error) {
+      return 'เมื่อสักครู่';
+    }
   };
 
   // นับการแจ้งเตือนตามประเภท
@@ -262,11 +285,42 @@ const Notifications = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-indigo-50 p-2 sm:p-4 md:p-6">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-indigo-50 p-3 xs:p-4 sm:p-5 md:p-6">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl p-8 mb-6 border border-purple-100">
-          <div className="flex items-center justify-between mb-6">
+        <div className="bg-white/80 backdrop-blur-sm rounded-lg xs:rounded-xl sm:rounded-2xl shadow-xl p-4 xs:p-5 sm:p-6 md:p-8 mb-4 xs:mb-5 sm:mb-6 border border-purple-100">
+          {/* Mobile Layout (2 rows) */}
+          <div className="lg:hidden space-y-4">
+            {/* Row 1: Icon + Title + Info */}
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="bg-gradient-to-br from-purple-500 to-indigo-600 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl shadow-lg flex-shrink-0">
+                <FiBell className="text-white text-xl sm:text-2xl" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h1 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+                  การแจ้งเตือน
+                </h1>
+                <p className="text-gray-600 mt-0.5 sm:mt-1 text-xs sm:text-sm">
+                  มี {contextUnreadCount} การแจ้งเตือนที่ยังไม่ได้อ่าน
+                </p>
+              </div>
+            </div>
+            
+            {/* Row 2: Mark All Button */}
+            <div className="flex justify-end">
+              <button
+                onClick={handleMarkAllAsRead}
+                disabled={contextUnreadCount === 0}
+                className="px-3 sm:px-4 py-2 bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-lg sm:rounded-xl hover:from-purple-600 hover:to-indigo-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
+              >
+                <FiCheckCircle className="text-sm sm:text-base" />
+                อ่านทั้งหมด
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop Layout (original horizontal) */}
+          <div className="hidden lg:flex lg:items-center lg:justify-between mb-6">
             <div className="flex items-center gap-4">
               <div className="bg-gradient-to-br from-purple-500 to-indigo-600 p-4 rounded-2xl shadow-lg">
                 <FiBell className="text-white text-3xl" />
@@ -291,14 +345,14 @@ const Notifications = () => {
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <div className="mt-4 sm:mt-6 lg:mt-0 space-y-3 sm:space-y-4">
             {/* Type Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <FiFilter className="inline mr-2" />
+              <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-2">
+                <FiFilter className="inline mr-1 sm:mr-2 text-xs sm:text-sm" />
                 กรองตามประเภท
               </label>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                 {[
                   { value: 'all', label: 'ทั้งหมด', icon: FiBell },
                   { value: 'borrowing', label: 'การยืม-คืน', icon: FiPackage },
@@ -310,16 +364,16 @@ const Notifications = () => {
                     <button
                       key={type.value}
                       onClick={() => setFilterType(type.value)}
-                      className={`px-4 py-2 rounded-xl font-medium transition-all duration-200 flex items-center gap-2 ${
+                      className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-medium transition-all duration-200 flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm ${
                         filterType === type.value
                           ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-lg'
                           : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
                       }`}
                     >
-                      <Icon className="text-sm" />
-                      {type.label}
+                      <Icon className="text-xs sm:text-sm flex-shrink-0" />
+                      <span className="truncate">{type.label}</span>
                       {type.value !== 'all' && (
-                        <span className="ml-1 text-xs opacity-75">
+                        <span className="text-[10px] sm:text-xs opacity-75">
                           ({getTypeCount(type.value)})
                         </span>
                       )}
@@ -331,11 +385,11 @@ const Notifications = () => {
 
             {/* Status Filter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <FiEye className="inline mr-2" />
+              <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-2">
+                <FiEye className="inline mr-1 sm:mr-2 text-xs sm:text-sm" />
                 สถานะการอ่าน
               </label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {[
                   { value: 'all', label: 'ทั้งหมด' },
                   { value: 'unread', label: 'ยังไม่อ่าน' },
@@ -344,7 +398,7 @@ const Notifications = () => {
                   <button
                     key={status.value}
                     onClick={() => setFilterStatus(status.value)}
-                    className={`px-4 py-2 rounded-xl font-medium transition-all duration-200 ${
+                    className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-medium transition-all duration-200 text-xs sm:text-sm ${
                       filterStatus === status.value
                         ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-lg'
                         : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
@@ -360,27 +414,27 @@ const Notifications = () => {
 
         {/* Bulk Actions */}
         {filteredNotifications.length > 0 && (
-          <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl p-4 mb-6 border border-purple-100">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
+          <div className="bg-white/80 backdrop-blur-sm rounded-xl sm:rounded-2xl shadow-xl p-3 sm:p-4 mb-4 sm:mb-6 border border-purple-100">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
                 <button
                   onClick={selectAll}
-                  className="text-purple-600 hover:text-purple-700 font-medium flex items-center gap-2"
+                  className="text-purple-600 hover:text-purple-700 font-medium flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                 >
-                  <FiCheck />
+                  <FiCheck className="text-sm sm:text-base" />
                   เลือกที่ยังไม่อ่าน ({filteredNotifications.filter(n => !n.is_read).length})
                 </button>
                 {selectedNotifications.length > 0 && (
                   <>
-                    <span className="text-gray-300">|</span>
+                    <span className="text-gray-300 hidden sm:inline">|</span>
                     <button
                       onClick={deselectAll}
-                      className="text-gray-600 hover:text-gray-700 font-medium flex items-center gap-2"
+                      className="text-gray-600 hover:text-gray-700 font-medium flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                     >
-                      <FiX />
+                      <FiX className="text-sm sm:text-base" />
                       ยกเลิกเลือก
                     </button>
-                    <span className="text-sm text-gray-600 bg-purple-100 px-3 py-1 rounded-full">
+                    <span className="text-xs sm:text-sm text-gray-600 bg-purple-100 px-2 sm:px-3 py-1 rounded-full">
                       เลือกแล้ว: {selectedNotifications.length} รายการ
                     </span>
                   </>
@@ -391,9 +445,9 @@ const Notifications = () => {
                 {contextUnreadCount > 0 && selectedNotifications.length === 0 && (
                   <button
                     onClick={handleMarkAllAsRead}
-                    className="px-4 py-2 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-xl hover:from-green-600 hover:to-green-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 text-sm"
+                    className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg sm:rounded-xl hover:from-green-600 hover:to-green-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                   >
-                    <FiCheckCircle />
+                    <FiCheckCircle className="text-sm sm:text-base" />
                     อ่านทั้งหมด
                   </button>
                 )}
@@ -402,17 +456,18 @@ const Notifications = () => {
                   <>
                     <button
                       onClick={() => handleMarkAsRead(selectedNotifications)}
-                      className="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-xl hover:from-blue-600 hover:to-blue-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 text-sm"
+                      className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg sm:rounded-xl hover:from-blue-600 hover:to-blue-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                     >
-                      <FiEye />
+                      <FiEye className="text-sm sm:text-base" />
                       อ่านที่เลือก
                     </button>
                     <button
                       onClick={() => openDeleteModal(selectedNotifications)}
-                      className="px-4 py-2 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 text-sm"
+                      className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg sm:rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                     >
-                      <FiTrash2 />
-                      ลบที่เลือก ({selectedNotifications.length})
+                      <FiTrash2 className="text-sm sm:text-base" />
+                      <span className="hidden sm:inline">ลบที่เลือก ({selectedNotifications.length})</span>
+                      <span className="sm:hidden">ลบ ({selectedNotifications.length})</span>
                     </button>
                   </>
                 )}
@@ -425,10 +480,11 @@ const Notifications = () => {
                         .map(n => n.notification_id || n.id);
                       openDeleteModal(readNotifications);
                     }}
-                    className="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-xl hover:from-orange-600 hover:to-orange-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 text-sm"
+                    className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg sm:rounded-xl hover:from-orange-600 hover:to-orange-700 transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm"
                   >
-                    <FiTrash2 />
-                    ลบที่อ่านแล้ว ({filteredNotifications.filter(n => n.is_read).length})
+                    <FiTrash2 className="text-sm sm:text-base" />
+                    <span className="hidden sm:inline">ลบที่อ่านแล้ว ({filteredNotifications.filter(n => n.is_read).length})</span>
+                    <span className="sm:hidden">ลบอ่านแล้ว ({filteredNotifications.filter(n => n.is_read).length})</span>
                   </button>
                 )}
               </div>
@@ -490,14 +546,14 @@ const Notifications = () => {
                             <h3 className={`font-semibold ${
                               !notification.is_read ? 'text-gray-900' : 'text-gray-700'
                             }`}>
-                              {notification.title}
+                              {notification.title || 'การแจ้งเตือน'}
                             </h3>
                             {!notification.is_read && (
                               <span className="w-2 h-2 bg-purple-500 rounded-full"></span>
                             )}
                           </div>
                           <p className="text-gray-600 text-sm mb-2">
-                            {notification.message}
+                            {notification.message || 'ไม่มีข้อความ'}
                           </p>
                           <div className="flex items-center gap-3 text-xs text-gray-500">
                             <span className="flex items-center gap-1">
@@ -587,8 +643,8 @@ const Notifications = () => {
 
         {/* Delete Confirmation Modal */}
         {showDeleteModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fadeIn">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full transform transition-all animate-scaleIn">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4 animate-fadeIn">
+            <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-full sm:max-w-md transform transition-all animate-scaleIn">
               {/* Header */}
               <div className="bg-gradient-to-r from-red-500 to-red-600 p-6 rounded-t-2xl">
                 <div className="flex items-center gap-4">

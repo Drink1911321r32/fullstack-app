@@ -1,0 +1,108 @@
+/* ========================================
+   PRINT QUALITY ENHANCEMENTS
+   ปรับปรุงคุณภาพการพิมพ์และการแสดงผล
+======================================== */
+
+/* ========================================
+   PRINT MEDIA - HIGH QUALITY
+======================================== */
+
+@media print {
+  /* Root Settings for Print */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+  }
+  
+  /* Body */
+  body {
+    background: white;
+    color: black;
+  }
+  
+  /* Text Elements - Print Quality */
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: 700;
+    color: black;
+    page-break-after: avoid;
+  }
+  
+  p, li, td, th {
+    font-weight: 500;
+    color: black;
+  }
+  
+  /* Images - Print Quality */
+  img {
+    max-width: 100%;
+    page-break-inside: avoid;
+  }
+  
+  /* Tables */
+  table {
+    border-collapse: collapse;
+    page-break-inside: avoid;
+  }
+  
+  thead {
+    display: table-header-group;
+  }
+  
+  tr, td, th {
+    page-break-inside: avoid;
+  }
+  
+  /* Cards & Containers */
+  .card, .container, .box, div[class*="rounded"] {
+    page-break-inside: avoid;
+  }
+  
+  /* Hide Non-Essential Elements */
+  .no-print,
+  button:not(.print-visible),
+  .sidebar,
+  nav,
+  .navigation,
+  .menu,
+  input[type="file"],
+  .hover\:,
+  [class*="animate-"] {
+    display: none;
+  }
+  
+  /* Backgrounds */
+  .bg-gradient-to-r,
+  .bg-gradient-to-br,
+  [class*="bg-gradient"] {
+    background: white;
+    color: black;
+  }
+  
+  /* Shadows - Remove for Print */
+  * {
+    box-shadow: none;
+    text-shadow: none;
+  }
+  
+  /* Borders Enhancement */
+  .border, [class*="border-"] {
+    border-color: #000;
+  }
+}
+
+/* ========================================
+   UTILITY CLASSES
+======================================== */
+
+/* High Quality Text */
+.high-quality-text {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Text Crisp */
+.text-crisp {
+  font-weight: 500;
+}

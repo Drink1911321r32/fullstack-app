@@ -34,6 +34,11 @@ const Equipment = sequelize.define('equipment', {
     type: DataTypes.INTEGER,
     defaultValue: 0
   },
+  unit: {
+    type: DataTypes.STRING(20),
+    defaultValue: 'ชิ้น',
+    allowNull: false
+  },
   purchase_date: {
     type: DataTypes.DATEONLY,
     allowNull: true

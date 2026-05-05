@@ -15,12 +15,19 @@ const startPenaltyRefundCron = () => {
   const cronSchedule = '0 1 * * *';
   
   penaltyRefundCronJob = cron.schedule(cronSchedule, async () => {
+    const startTime = Date.now();
     try {
-      await processPenaltyRefunds();
+      // console.log('[Penalty Refund Cron] Starting refund processing...');
+      const result = await processPenaltyRefunds();
+      const duration = Date.now() - startTime;
+      // console.log(`[Penalty Refund Cron] Completed in ${duration}ms. Processed: ${result.processed}, Completed: ${result.completed}`);
     } catch (error) {
-      console.error('[Penalty Refund Cron] Error processing refunds:', error.message);
+      const duration = Date.now() - startTime;
+      console.error(`[Penalty Refund Cron] Error after ${duration}ms:`, error.message);
     }
   }, {
+    scheduled: true,
+    timezone: 'Asia/Bangkok',
     runOnInit: false,
     name: 'PenaltyRefund'
   });
@@ -40,34 +47,30 @@ async function processPenaltyRefunds() {
   try {
     await connection.beginTransaction();
     
-    // ดึงผู้ใช้ที่มีเครดิตต่ำกว่า 100 และมี schedule หรือเครดิตติดลบ
-    const [usersToRecover] = await connection.query(`
-      SELECT DISTINCT
-        m.member_id,
+    // ดึง penalty_refund_schedule ที่ next_refund_date <= วันนี้ และยังไม่เสร็จ
+    const [schedulesToProcess] = await connection.query(`
+      SELECT 
+        prs.schedule_id,
+        prs.transaction_id,
+        prs.member_id,
+        prs.total_penalty,
+        prs.refunded_amount,
+        prs.next_refund_date,
+        prs.is_completed,
         m.credit,
         m.first_name,
-        m.last_name,
-        COALESCE(prs.schedule_id, NULL) as schedule_id,
-        COALESCE(prs.last_refund_date, DATE_SUB(CURDATE(), INTERVAL 7 DAY)) as last_refund_date
-      FROM members m
-      LEFT JOIN penalty_refund_schedule prs ON m.member_id = prs.member_id 
-        AND prs.is_completed = FALSE
-      WHERE m.credit < 100
+        m.last_name
+      FROM penalty_refund_schedule prs
+      LEFT JOIN members m ON prs.member_id = m.member_id
+      WHERE prs.is_completed = FALSE
+        AND prs.next_refund_date IS NOT NULL
+        AND prs.next_refund_date <= CURDATE()
         AND m.status = 'active'
-        AND (
-          prs.next_refund_date IS NULL 
-          OR prs.next_refund_date <= CURDATE()
-          OR NOT EXISTS (
-            SELECT 1 FROM penalty_refund_schedule prs2 
-            WHERE prs2.member_id = m.member_id 
-            AND prs2.is_completed = FALSE
-          )
-        )
-      ORDER BY m.credit ASC
+      ORDER BY prs.next_refund_date ASC
       LIMIT 100
     `);
     
-    if (!usersToRecover || usersToRecover.length === 0) {
+    if (!schedulesToProcess || schedulesToProcess.length === 0) {
       await connection.commit();
       return { processed: 0, completed: 0 };
     }
@@ -75,101 +78,97 @@ async function processPenaltyRefunds() {
     let processedCount = 0;
     let completedCount = 0;
     
-    for (const user of usersToRecover) {
-      const {
-        member_id,
-        credit,
-        schedule_id,
-        last_refund_date
-      } = user;
+    // Process in chunks to avoid blocking
+    const CHUNK_SIZE = 10;
+    for (let i = 0; i < schedulesToProcess.length; i += CHUNK_SIZE) {
+      const chunk = schedulesToProcess.slice(i, i + CHUNK_SIZE);
       
-      // ตรวจสอบว่าผ่านมา 7 วันแล้วหรือยัง
-      const daysSinceLastRefund = schedule_id 
-        ? Math.floor((new Date() - new Date(last_refund_date)) / (1000 * 60 * 60 * 24))
-        : 7;
-      
-      if (daysSinceLastRefund < 7 && schedule_id) {
-        continue; // ยังไม่ถึงเวลา
-      }
-      
-      // คำนวณเครดิตที่จะคืน (5 เครดิตต่อครั้ง หรือเท่าที่ขาดถ้าน้อยกว่า 5)
-      const creditNeeded = 100 - credit;
-      const refundThisTime = Math.min(5, creditNeeded);
-      
-      if (refundThisTime <= 0) {
-        // เครดิตครบ 100 แล้ว
-        if (schedule_id) {
-          await connection.query(
-            'UPDATE penalty_refund_schedule SET is_completed = TRUE WHERE schedule_id = ?',
-            [schedule_id]
-          );
+      await Promise.all(chunk.map(async (schedule) => {
+        try {
+          const {
+            schedule_id,
+            transaction_id,
+            member_id,
+            total_penalty,
+            refunded_amount,
+            credit
+          } = schedule;
+          
+          // คำนวณเครดิตที่จะคืน: 5 เครดิตต่อการ refund
+          const refundAmount = 5;
+          const newRefundedAmount = (refunded_amount || 0) + refundAmount;
+          
+          // คำนวณเครดิตใหม่ของผู้ใช้
+          const newCredit = credit + refundAmount;
+          
+          // ตรวจสอบว่าการ refund เสร็จแล้วหรือไม่ (ได้เครดิตครบ 100)
+          const isCompleted = newCredit >= 100;
+          
+          // Batch operations
+          const operations = [];
+          
+          // บันทึก credit transaction สำหรับ refund
+          operations.push(connection.query(
+            `INSERT INTO credit_transactions 
+            (member_id, amount, transaction_type, reference_type, reference_id, description, balance_after, created_at) 
+            VALUES (?, ?, 'refund', 'borrowing', ?, ?, ?, NOW())`,
+            [
+              member_id,
+              refundAmount,
+              transaction_id,
+              `คืนเครดิตจากค่าปรับ (รอบที่ ${Math.ceil(newRefundedAmount / 5)}) - 5 เครดิต`,
+              newCredit
+            ]
+          ));
+          
+          // อัพเดท credit ของ member
+          operations.push(connection.query(
+            'UPDATE members SET credit = ? WHERE member_id = ?',
+            [newCredit, member_id]
+          ));
+          
+          // อัพเดท penalty_refund_schedule
+          if (isCompleted) {
+            // ปิด schedule เพราะเครดิตครบ 100 แล้ว
+            operations.push(connection.query(
+              `UPDATE penalty_refund_schedule 
+               SET is_completed = TRUE, 
+                   refunded_amount = ?,
+                   last_refund_date = CURDATE(),
+                   updated_at = NOW()
+               WHERE schedule_id = ?`,
+              [newRefundedAmount, schedule_id]
+            ));
+            completedCount++;
+          } else {
+            // ยังไม่เสร็จ ตั้ง next_refund_date ให้ 7 วันข้างหน้า
+            operations.push(connection.query(
+              `UPDATE penalty_refund_schedule 
+               SET refunded_amount = ?,
+                   next_refund_date = DATE_ADD(CURDATE(), INTERVAL 7 DAY),
+                   last_refund_date = CURDATE(),
+                   updated_at = NOW()
+               WHERE schedule_id = ?`,
+              [newRefundedAmount, schedule_id]
+            ));
+          }
+          
+          await Promise.all(operations);
+          processedCount++;
+        } catch (error) {
+          console.error(`[Penalty Refund Cron] Error processing schedule ${schedule.schedule_id}:`, error.message);
         }
-        completedCount++;
-        continue;
-      }
+      }));
       
-      // คืนเครดิตให้ผู้ใช้
-      await connection.query(
-        'UPDATE members SET credit = credit + ? WHERE member_id = ?',
-        [refundThisTime, member_id]
-      );
-      
-      const newCredit = credit + refundThisTime;
-      const isCompleted = newCredit >= 100;
-      
-      // บันทึกประวัติการคืนเครดิต
-      await connection.query(
-        `INSERT INTO credit_transactions 
-        (member_id, amount, transaction_type, reference_type, reference_id, description, balance_after, created_by_admin, created_at) 
-        VALUES (?, ?, 'refund', 'auto_recovery', NULL, ?, ?, NULL, NOW())`,
-        [
-          member_id,
-          refundThisTime,
-          `คืนเครดิตอัตโนมัติ (${newCredit}/100 เครดิต)`,
-          newCredit
-        ]
-      );
-      
-      // อัพเดทหรือสร้าง schedule
-      if (schedule_id) {
-        if (isCompleted) {
-          await connection.query(
-            `UPDATE penalty_refund_schedule 
-             SET is_completed = TRUE, 
-                 last_refund_date = CURDATE(),
-                 updated_at = NOW()
-             WHERE schedule_id = ?`,
-            [schedule_id]
-          );
-          completedCount++;
-        } else {
-          await connection.query(
-            `UPDATE penalty_refund_schedule 
-             SET next_refund_date = DATE_ADD(CURDATE(), INTERVAL 7 DAY),
-                 last_refund_date = CURDATE(),
-                 updated_at = NOW()
-             WHERE schedule_id = ?`,
-            [schedule_id]
-          );
-        }
-      } else if (!isCompleted) {
-        // สร้าง schedule ใหม่สำหรับการคืนเครดิตครั้งถัดไป
-        await connection.query(
-          `INSERT INTO penalty_refund_schedule 
-          (transaction_id, member_id, total_penalty, refunded_amount, next_refund_date, last_refund_date, created_at)
-          VALUES (NULL, ?, 0, ?, DATE_ADD(CURDATE(), INTERVAL 7 DAY), CURDATE(), NOW())`,
-          [member_id, refundThisTime]
-        );
-      }
-      
-      processedCount++;
+      // Yield to event loop
+      await new Promise(resolve => setImmediate(resolve));
     }
     
     await connection.commit();
     return { processed: processedCount, completed: completedCount };
   } catch (error) {
     await connection.rollback();
-    console.error('❌ [Credit Recovery Cron] เกิดข้อผิดพลาด:', error);
+    console.error('❌ [Penalty Refund Cron] เกิดข้อผิดพลาด:', error);
     throw error;
   } finally {
     connection.release();

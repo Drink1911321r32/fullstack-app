@@ -26,8 +26,17 @@ export const getUserReturns = async () => {
   return response.data;
 };
 
+/**
+ * ดึงข้อมูลการยืมพร้อมคำนวณค่าปรับล่วงหน้า (สำหรับ preview ในหน้า return form)
+ */
+export const getBorrowingPenaltyPreview = async (borrowingId) => {
+  const response = await api.get(`/returns/preview/${borrowingId}`);
+  return response.data;
+};
+
 export default {
   createReturn,
   getAllReturns,
-  getUserReturns
+  getUserReturns,
+  getBorrowingPenaltyPreview
 };

@@ -10,7 +10,7 @@ const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const userTypeFromState = location.state?.userType || 'student';
-  const isUserTypeLocked = location.state?.userType !== undefined; // ล็อคถ้ามาจาก Welcome
+  const isUserTypeLocked = location.state?.userType !== undefined; // ล็อคถ้ามาจาก index (Welcome page)
   const [userType, setUserType] = useState(userTypeFromState);
   const [defaultCredit, setDefaultCredit] = useState(100);
   const [allowRegistration, setAllowRegistration] = useState(true);
@@ -123,7 +123,7 @@ const Register = () => {
       } else if (formData.firstName.trim().length > 50) {
         newErrors.firstName = 'ชื่อต้องไม่เกิน 50 ตัวอักษร';
       } else if (!/^[ก-๙]+$/.test(formData.firstName.trim())) {
-        newErrors.firstName = 'ชื่อต้องเป็นภาษาไทยเท่านั้น และห้ามมีตัวเลขหรืออักขระพิเศษ';
+        newErrors.firstName = 'ชื่อต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ';
       }
       
       if (!formData.lastName.trim()) {
@@ -133,7 +133,7 @@ const Register = () => {
       } else if (formData.lastName.trim().length > 50) {
         newErrors.lastName = 'นามสกุลต้องไม่เกิน 50 ตัวอักษร';
       } else if (!/^[ก-๙]+$/.test(formData.lastName.trim())) {
-        newErrors.lastName = 'นามสกุลต้องเป็นภาษาไทยเท่านั้น และห้ามมีตัวเลขหรืออักขระพิเศษ';
+        newErrors.lastName = 'นามสกุลต้องเป็นภาษาไทยเท่านั้น ห้ามมีตัวเลขหรืออักขระพิเศษ';
       }
       
       // รหัสนักศึกษาจะเป็น required เฉพาะนักศึกษาเท่านั้น
@@ -148,22 +148,28 @@ const Register = () => {
         }
       }
     } else if (step === 2) {
+      if (!formData.facultyId || formData.facultyId === '') {
+        newErrors.facultyId = 'กรุณาเลือกคณะ/หน่วยงาน';
+      }
+      
+      if (!formData.majorId || formData.majorId === '') {
+        newErrors.majorId = 'กรุณาเลือกสาขาวิชา';
+      }
+      
       if (!formData.email.trim()) {
         newErrors.email = 'กรุณากรอกอีเมล';
-      } else if (!/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(formData.email)) {
-        newErrors.email = 'รูปแบบอีเมลไม่ถูกต้อง';
-      } else if (!formData.email.toLowerCase().endsWith('@rmuti.ac.th')) {
-        newErrors.email = 'กรุณาใช้อีเมลของมหาวิทยาลัย (@rmuti.ac.th) เท่านั้น';
+      } else if (!/^[a-zA-Z]+(\.[a-zA-Z]+)*@rmuti\.ac\.th$/.test(formData.email.toLowerCase())) {
+        newErrors.email = 'รูปแบบอีเมลไม่ถูกต้อง (ใช้ได้เฉพาะภาษาอังกฤษและจุด ห้ามมีตัวเลข และต้องลงท้ายด้วย @rmuti.ac.th)';
       } else if (formData.email.length > 100) {
         newErrors.email = 'อีเมลต้องไม่เกิน 100 ตัวอักษร';
       }
     } else if (step === 3) {
       if (!formData.password) {
         newErrors.password = 'กรุณากรอกรหัสผ่าน';
-      } else if (formData.password.length < 6) {
-        newErrors.password = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
-      } else if (formData.password.length > 100) {
-        newErrors.password = 'รหัสผ่านต้องไม่เกิน 100 ตัวอักษร';
+      } else if (formData.password.length < 8) {
+        newErrors.password = 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร';
+      } else if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(formData.password)) {
+        newErrors.password = 'รหัสผ่านต้องประกอบด้วย ตัวพิมพ์ใหญ่, ตัวพิมพ์เล็ก, ตัวเลข และเป็นภาษาอังกฤษเท่านั้น';
       }
       
       if (!formData.confirmPassword) {
@@ -202,7 +208,7 @@ const Register = () => {
         last_name: formData.lastName.trim(),
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
-        member_type: userType, // ใช้ค่าจาก userType ที่เลือก (student, faculty, หรือ staff)
+        member_type: userType, // ใช้ค่าจาก userType ที่เลือก (student, teacher, หรือ staff)
         credit: Number(formData.credit) || 100,
         student_code: userType === 'student' ? formData.studentCode.trim() : null, // ส่งรหัสนักศึกษาเฉพาะนักศึกษา
         faculty_id: formData.facultyId ? parseInt(formData.facultyId) : null,
@@ -259,45 +265,45 @@ const Register = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen safe-area-top safe-area-bottom bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 flex flex-col justify-center py-8 xs:py-10 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob"></div>
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-indigo-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-2000"></div>
         <div className="absolute top-40 left-40 w-80 h-80 bg-pink-300 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-4000"></div>
       </div>
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
+      <div className="mx-auto w-full max-w-md sm:max-w-lg md:max-w-xl relative z-10">
         <div className="text-center">
-          <div className="flex justify-center mb-4">
+          <div className="flex justify-center mb-3 xs:mb-4">
             <div className="relative">
               <div className="absolute inset-0 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-full blur-lg opacity-50 animate-pulse"></div>
-              <div className="relative bg-white p-4 rounded-full shadow-xl">
-                <FiUserPlus className="h-14 w-14 text-indigo-600" />
+              <div className="relative bg-white p-3 xs:p-4 rounded-full shadow-xl">
+                <FiUserPlus className="h-12 w-12 xs:h-14 xs:w-14 text-indigo-600" />
               </div>
             </div>
           </div>
-          <h2 className="mt-6 text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 animate-gradient">
-            สมัครสมาชิก
+          <h2 className="mt-4 xs:mt-6 text-2xl xs:text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 animate-gradient">
+            ยืนยันสมัครสมาชิก
           </h2>
-          <p className="mt-3 text-base text-gray-700 font-medium">
+          <p className="mt-2 xs:mt-3 text-sm xs:text-base text-gray-700 font-medium">
             สมัครสมาชิกเพื่อใช้งาน{systemName}
           </p>
         </div>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="bg-white/80 backdrop-blur-lg py-10 px-6 shadow-2xl sm:rounded-3xl sm:px-12 border border-white/20">
+      <div className="mt-6 xs:mt-8 mx-auto w-full max-w-md sm:max-w-lg md:max-w-xl relative z-10">
+        <div className="bg-white/80 backdrop-blur-lg py-6 xs:py-8 sm:py-10 px-5 xs:px-6 sm:px-8 md:px-10 shadow-2xl rounded-2xl sm:rounded-3xl border border-white/20">
           {/* User Type Selection */}
           <div className="mb-8">
             <label className="block text-sm font-semibold text-gray-800 mb-3">
               ประเภทผู้ใช้งาน
             </label>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2 xs:gap-3">
               <button
                 type="button"
                 onClick={() => !isUserTypeLocked && setUserType('student')}
                 disabled={isUserTypeLocked}
-                className={`py-3 px-4 rounded-xl text-sm font-medium transition-all duration-200 ${
+                className={`mobile-touch-target py-2.5 xs:py-3 px-2 xs:px-4 rounded-lg xs:rounded-xl text-xs xs:text-sm font-medium transition-all duration-200 ${
                   userType === 'student'
                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg'
                     : isUserTypeLocked
@@ -309,10 +315,10 @@ const Register = () => {
               </button>
               <button
                 type="button"
-                onClick={() => !isUserTypeLocked && setUserType('faculty')}
+                onClick={() => !isUserTypeLocked && setUserType('teacher')}
                 disabled={isUserTypeLocked}
                 className={`py-3 px-4 rounded-xl text-sm font-medium transition-all duration-200 ${
-                  userType === 'faculty'
+                  userType === 'teacher'
                     ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg'
                     : isUserTypeLocked
                     ? 'bg-gray-100 text-gray-400 border-2 border-gray-200 cursor-not-allowed'
@@ -373,9 +379,9 @@ const Register = () => {
                         type="text"
                         value={formData.firstName}
                         onChange={handleChange}
-                        className={`appearance-none block w-full pl-12 pr-4 py-3.5 border-2 ${
+                        className={`mobile-touch-target appearance-none block w-full pl-12 pr-4 py-3 xs:py-3.5 border-2 ${
                           errors.firstName ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-indigo-500'
-                        } rounded-2xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50`}
+                        } rounded-xl xs:rounded-2xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 text-sm xs:text-base bg-white/50`}
                         placeholder="กรอกชื่อของคุณ"
                       />
                     </div>
@@ -434,7 +440,7 @@ const Register = () => {
                         className={`appearance-none block w-full pl-12 pr-4 py-3.5 border-2 ${
                           errors.studentCode ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-indigo-500'
                         } rounded-2xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50`}
-                        placeholder="กรอกรหัสนักศึกษา (เช่น 12345678901-2)"
+                        placeholder="กรอกรหัสนักศึกษา"
                         required
                       />
                     </div>
@@ -447,22 +453,6 @@ const Register = () => {
                     <p className="mt-1 text-xs text-gray-500">
                       รหัสนักศึกษาจะใช้สำหรับเข้าสู่ระบบ
                     </p>
-                  </div>
-                )}
-
-                {(userType === 'faculty' || userType === 'staff') && (
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
-                    <div className="flex items-start">
-                      <FiAlertCircle className="h-5 w-5 text-indigo-600 mt-0.5 mr-2 flex-shrink-0" />
-                      <div className="text-sm text-indigo-800">
-                        <p className="font-semibold mb-1">
-                          {userType === 'faculty' ? 'สำหรับอาจารย์' : 'สำหรับเจ้าหน้าที่'}
-                        </p>
-                        <p>
-                          คุณจะใช้อีเมลในการเข้าสู่ระบบ ไม่จำเป็นต้องใส่รหัสนักศึกษา
-                        </p>
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -486,14 +476,17 @@ const Register = () => {
                 {/* คณะ */}
                 <div>
                   <label htmlFor="facultyId" className="block text-sm font-semibold text-gray-800 mb-2">
-                    คณะ
+                    คณะ/หน่วยงาน <span className="text-red-500">*</span>
                   </label>
                   <select
                     id="facultyId"
                     name="facultyId"
                     value={formData.facultyId}
                     onChange={handleChange}
-                    className="appearance-none block w-full px-4 py-3.5 border-2 border-gray-200 focus:border-indigo-500 rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50"
+                    className={`appearance-none block w-full px-4 py-3.5 border-2 ${
+                      errors.facultyId ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-indigo-500'
+                    } rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50`}
+                    required
                   >
                     <option value="">เลือกคณะ</option>
                     {faculties.map(faculty => (
@@ -502,12 +495,18 @@ const Register = () => {
                       </option>
                     ))}
                   </select>
+                  {errors.facultyId && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <FiAlertCircle className="mr-1 h-4 w-4" />
+                      {errors.facultyId}
+                    </p>
+                  )}
                 </div>
 
                 {/* สาขา */}
                 <div>
                   <label htmlFor="majorId" className="block text-sm font-semibold text-gray-800 mb-2">
-                    สาขาวิชา
+                    สาขาวิชา <span className="text-red-500">*</span>
                   </label>
                   <select
                     id="majorId"
@@ -515,7 +514,10 @@ const Register = () => {
                     value={formData.majorId}
                     onChange={handleChange}
                     disabled={!formData.facultyId}
-                    className="appearance-none block w-full px-4 py-3.5 border-2 border-gray-200 focus:border-indigo-500 rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className={`appearance-none block w-full px-4 py-3.5 border-2 ${
+                      errors.majorId ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-indigo-500'
+                    } rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-200 sm:text-sm bg-white/50 disabled:bg-gray-100 disabled:cursor-not-allowed`}
+                    required
                   >
                     <option value="">เลือกสาขาวิชา</option>
                     {filteredMajors.map(major => (
@@ -524,6 +526,12 @@ const Register = () => {
                       </option>
                     ))}
                   </select>
+                  {errors.majorId && (
+                    <p className="mt-1 text-sm text-red-600 flex items-center">
+                      <FiAlertCircle className="mr-1 h-4 w-4" />
+                      {errors.majorId}
+                    </p>
+                  )}
                   {!formData.facultyId && (
                     <p className="mt-1 text-xs text-gray-500">
                       กรุณาเลือกคณะก่อน
@@ -697,7 +705,7 @@ const Register = () => {
                     ) : (
                       <>
                         <FiUserPlus className="mr-2 h-5 w-5" />
-                        สมัครสมาชิก
+                        ยืนยันสมัครสมาชิก
                       </>
                     )}
                   </button>
@@ -728,7 +736,7 @@ const Register = () => {
 
             <div className="mt-6 text-center">
               <Link 
-                to="/welcome" 
+                to="/" 
                 className="inline-flex items-center text-sm text-gray-600 hover:text-indigo-600 font-medium transition-all duration-200 group"
               >
                 <FiArrowLeft className="mr-2 h-4 w-4 group-hover:-translate-x-1 transition-transform duration-200" />

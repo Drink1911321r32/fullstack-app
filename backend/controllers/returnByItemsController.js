@@ -2,7 +2,7 @@ const { pool } = require('../config/db');
 const { BorrowingTransactionItem } = require('../models');
 const { notifyEquipmentReturned, notifyCreditChange } = require('../utils/notificationHelper');
 const { addItemHistory } = require('./equipmentItemController');
-const { getPenaltyCreditPerHour } = require('../utils');
+const { getPenaltyCreditPerHour, calculatePenalty, calculatePenaltyWithType, getPenaltyType, formatOverdueTime } = require('../utils');
 
 /**
  * คืนอุปกรณ์รายชิ้น (Return specific items)
@@ -33,7 +33,7 @@ const returnBorrowedItems = async (req, res) => {
 
     // ดึงข้อมูล transaction
     const [transactions] = await connection.query(
-      `SELECT bt.*, u.credit, e.equipment_name, e.credit as equipment_credit
+      `SELECT bt.*, m.credit, e.equipment_name, e.credit as equipment_credit
        FROM borrowing_transactions bt
        JOIN members m ON bt.member_id = m.member_id
        JOIN equipments e ON bt.equipment_id = e.equipment_id
@@ -81,22 +81,43 @@ const returnBorrowedItems = async (req, res) => {
     const expectedDate = new Date(transaction.expected_return_date);
     const actualDate = actual_return_date ? new Date(actual_return_date) : new Date();
     
+    // console.log('📅 Return Date Calculation:');
+    // console.log('  Expected:', expectedDate.toISOString());
+    // console.log('  Actual:', actualDate.toISOString());
+    
     const timeDiff = actualDate - expectedDate;
     const hoursOverdue = Math.max(0, Math.ceil(timeDiff / (1000 * 60 * 60)));
     const daysOverdue = Math.ceil(hoursOverdue / 24); // สำหรับแสดงผล
+    
+    // console.log('  Time Diff (ms):', timeDiff);
+    // console.log('  Hours Overdue:', hoursOverdue);
+    // console.log('  Days Overdue:', daysOverdue);
 
     let totalPenalty = 0;
     let totalDamageCost = 0;
     const creditPerItem = parseFloat(transaction.credit_deducted || 0) / transaction.quantity_borrowed;
     const creditToReturn = creditPerItem * item_ids.length;
 
-    // ดึงค่าปรับต่อชั่วโมงจาก settings
-    const penaltyPerHour = await getPenaltyCreditPerHour();
+    // ดึงค่าปรับจากตารางบันทึกเมื่อยืม (snapshot) และคำนวณตามประเภทนั้น
+    const penaltyValue = await getPenaltyCreditPerHour();
+    const penaltyType = transaction.penalty_type || 'hour';
+    
+    // console.log('  Penalty value:', penaltyValue, '/', penaltyType);
 
     // คำนวณค่าปรับคืนช้า (ต่อชิ้น)
     if (hoursOverdue > 0) {
-      const latePenalty = Math.ceil(hoursOverdue * penaltyPerHour) * item_ids.length;
+      const latePenaltyPerItem = calculatePenaltyWithType(hoursOverdue, penaltyType, penaltyValue);
+      const latePenalty = latePenaltyPerItem * item_ids.length;
       totalPenalty += latePenalty;
+      
+      if (penaltyType === 'day') {
+        const daysOverdue = Math.ceil(hoursOverdue / 24);
+        // console.log(`  Late penalty: ${latePenalty} (เกิน ${daysOverdue} วัน x ${penaltyValue} x ${item_ids.length} items)`);
+      } else {
+        // console.log(`  Late penalty: ${latePenalty} (เกิน ${hoursOverdue} ชั่วโมง x ${penaltyValue} x ${item_ids.length} items)`);
+      }
+    } else {
+      // console.log('  No late penalty (returned on time)');
     }
 
     // คำนวณค่าเสียหาย
@@ -197,12 +218,13 @@ const returnBorrowedItems = async (req, res) => {
         ]
       );
 
-      // แจ้งเตือนผู้ใช้เกี่ยวกับค่าปรับ
-      await notifyCreditChange(transaction.member_id, {
+      // เก็บข้อมูลค่าปรับสำหรับแจ้งเตือนหลัง commit
+      const overdueTimeFormatted = formatOverdueTime(hoursOverdue);
+      var penaltyNotificationData = {
         amount: -totalPenalty,
-        description: `ค่าปรับการคืน ${item_ids.length} ชิ้น (ช้า ${daysOverdue} วัน, เสียหาย ${totalDamageCost})`,
+        description: `ค่าปรับการคืน ${item_ids.length} ชิ้น (ช้า ${overdueTimeFormatted}, เสียหาย ${totalDamageCost})`,
         balance_after: userAfterPenalty[0].credit
-      });
+      };
     }
 
     // คืนเครดิต (ถ้าคืนครบ)
@@ -231,21 +253,30 @@ const returnBorrowedItems = async (req, res) => {
         ]
       );
 
-      // แจ้งเตือนผู้ใช้เกี่ยวกับการคืนเครดิต
-      await notifyCreditChange(transaction.member_id, {
+      // เก็บข้อมูลคืนเครดิตสำหรับแจ้งเตือนหลัง commit
+      var returnNotificationData = {
         amount: creditToReturn,
-        description: `คืนเครดิต ${item_ids.length} ชิ้น`,
+        description: `คืนเครดิตจากการคืน ${item_ids.length} ชิ้น`,
         balance_after: userAfterReturn[0].credit
-      });
+      };
     }
 
     await connection.commit();
+
+    // ส่ง notification เกี่ยวกับค่าปรับและคืนเครดิต (หลัง commit)
+    if (typeof penaltyNotificationData !== 'undefined') {
+      notifyCreditChange(transaction.member_id, penaltyNotificationData);
+    }
+    if (typeof returnNotificationData !== 'undefined') {
+      notifyCreditChange(transaction.member_id, returnNotificationData);
+    }
 
     // ส่ง notification ถึง user
     try {
       let creditMessage = '';
       if (totalPenalty > 0) {
-        creditMessage = `หักเครดิต ${totalPenalty} (คืนช้า ${hoursOverdue} ชั่วโมง)`;
+        const overdueTimeFormatted = formatOverdueTime(hoursOverdue);
+        creditMessage = `หักเครดิต ${totalPenalty} (คืนช้า ${overdueTimeFormatted})`;
       }
       if (isFullyReturned && creditToReturn > 0) {
         creditMessage += (creditMessage ? ', ' : '') + `คืนเครดิต ${creditToReturn}`;
